@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { BadgeCheck, CheckCircle2, XCircle, LoaderCircle } from "lucide-react";
 import api from "../api/axios";
+import heroAdminImg from "../assets/backgrounds/hero-admin.webp";
 
 const formatDate = (value) => {
   if (!value) return "N/A";
@@ -42,6 +43,12 @@ export default function CertificateVerification() {
 
   return (
     <main className="certificate-verification-page">
+      <img
+        src={heroAdminImg}
+        alt=""
+        aria-hidden="true"
+        className="certificate-verification-bg"
+      />
       <section className="certificate-verification-card">
         <div className="certificate-verification-brand"><span>SL</span> Student Lab Work Management</div>
         {loading ? (

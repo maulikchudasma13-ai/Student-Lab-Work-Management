@@ -1,17 +1,37 @@
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
-import Login from "./pages/Login";
-import AdminDashboard from "./pages/AdminDashboard";
-import FacultyDashboard from "./pages/FacultyDashboard";
-import StudentDashboard from "./pages/StudentDashboard";
-import FacultyQuizzes from "./pages/FacultyQuizzes";
-import StudentQuizzes from "./pages/StudentQuizzes";
-import CertificateVerification from "./pages/CertificateVerification";
 import ProtectedRoute from "./components/ProtectedRoute";
 import ScrollAnimations from "./components/ScrollAnimations";
 import { useAuth } from "./context/AuthContext";
 import "./styles/dashboard.css";
 import "./styles/scroll.css";
+
+const Login = lazy(() => import("./pages/Login"));
+const AdminDashboard = lazy(() => import("./pages/AdminDashboard"));
+const FacultyDashboard = lazy(() => import("./pages/FacultyDashboard"));
+const StudentDashboard = lazy(() => import("./pages/StudentDashboard"));
+const FacultyQuizzes = lazy(() => import("./pages/FacultyQuizzes"));
+const StudentQuizzes = lazy(() => import("./pages/StudentQuizzes"));
+const AIStudyAssistant = lazy(() => import("./pages/AIStudyAssistant"));
+const CertificateVerification = lazy(() =>
+  import("./pages/CertificateVerification")
+);
+
+const PageLoader = () => (
+  <div
+    className="dashboard-page"
+    style={{
+      minHeight: "100vh",
+      display: "grid",
+      placeItems: "center",
+      padding: "24px",
+    }}
+  >
+    <div className="dashboard-card" style={{ padding: "24px 32px", textAlign: "center" }}>
+      <p style={{ margin: 0, fontWeight: 600 }}>Loading workspace...</p>
+    </div>
+  </div>
+);
 
 const HomeRedirect = () => {
   const { user } = useAuth();
@@ -62,7 +82,8 @@ function App() {
 
   useEffect(() => {
     try {
-      const savedTheme = localStorage.getItem("slwm-theme") === "dark" ? "dark" : "light";
+      const savedTheme =
+        localStorage.getItem("slwm-theme") === "dark" ? "dark" : "light";
       document.documentElement.setAttribute("data-theme", savedTheme);
     } catch {
       document.documentElement.setAttribute("data-theme", "light");
@@ -82,35 +103,43 @@ function App() {
       }
     };
     window.addEventListener("slwm:focus-section", handleFocusSection);
-    return () => window.removeEventListener("slwm:focus-section", handleFocusSection);
+    return () =>
+      window.removeEventListener("slwm:focus-section", handleFocusSection);
   }, []);
 
   return (
     <>
       <ScrollAnimations />
-      <Routes>
-      <Route path="/" element={<HomeRedirect />} />
-      <Route path="/login" element={<Login />} />
-      <Route path="/register" element={<Navigate to="/login" replace />} />
-      <Route path="/verify-certificate/:attemptId" element={<CertificateVerification />} />
+      <Suspense fallback={<PageLoader />}>
+        <Routes>
+          <Route path="/" element={<HomeRedirect />} />
+          <Route path="/login" element={<Login />} />
+          <Route path="/register" element={<Navigate to="/login" replace />} />
+          <Route
+            path="/verify-certificate/:attemptId"
+            element={<CertificateVerification />}
+          />
 
-      <Route element={<ProtectedRoute allowedRoles={["admin"]} />}>
-        <Route path="/admin" element={<AdminDashboard />} />
-      </Route>
+          <Route element={<ProtectedRoute allowedRoles={["admin"]} />}>
+            <Route path="/admin" element={<AdminDashboard />} />
+          </Route>
 
-      <Route element={<ProtectedRoute allowedRoles={["faculty"]} />}>
-        <Route path="/faculty" element={<FacultyDashboard />} />
-        <Route path="/faculty/quizzes" element={<FacultyQuizzes />} />
-      </Route>
+          <Route element={<ProtectedRoute allowedRoles={["faculty"]} />}>
+            <Route path="/faculty" element={<FacultyDashboard />} />
+            <Route path="/faculty/quizzes" element={<FacultyQuizzes />} />
+            <Route path="/faculty/assistant" element={<AIStudyAssistant />} />
+          </Route>
 
-      <Route element={<ProtectedRoute allowedRoles={["student"]} />}>
-        <Route path="/student" element={<StudentDashboard />} />
-        <Route path="/student/quizzes" element={<StudentQuizzes />} />
-      </Route>
+          <Route element={<ProtectedRoute allowedRoles={["student"]} />}>
+            <Route path="/student" element={<StudentDashboard />} />
+            <Route path="/student/quizzes" element={<StudentQuizzes />} />
+            <Route path="/student/assistant" element={<AIStudyAssistant />} />
+          </Route>
 
-      <Route path="/unauthorized" element={<Unauthorized />} />
-      <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+          <Route path="/unauthorized" element={<Unauthorized />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Suspense>
     </>
   );
 }

@@ -9,7 +9,6 @@ import {
   Trophy,
   Play,
   Send,
-  Download,
   FileSpreadsheet,
   FileText,
   Award,
@@ -23,6 +22,8 @@ import api from "../api/axios";
 import { generateMcqCertificate } from "../utils/generateMcqCertificate";
 import { useAuth } from "../context/AuthContext";
 import DashboardHeader from "../components/DashboardHeader";
+import HeroBanner from "../components/HeroBanner";
+import heroStudentImg from "../assets/backgrounds/hero-student.webp";
 
 // ==========================================
 // FORMAT TIMER
@@ -570,23 +571,27 @@ const StudentQuizzes = () => {
       />
 
       <main className="dashboard-content">
-
-        {/* BACK BUTTON */}
-        <button
-          type="button"
-          className="back-dashboard-btn"
-          onClick={backToDashboard}
-          disabled={Boolean(activeQuiz)}
-        >
-          <ArrowLeft size={18} />
-          <span>Back to Student Dashboard</span>
-        </button>
-
-        <h1>Online MCQ Tests</h1>
-
-        <p>
-          Attempt your assigned tests and check your examination results.
-        </p>
+        <HeroBanner
+          image={heroStudentImg}
+          badge="Timed MCQ Examination Center"
+          title="Online MCQ Tests"
+          subtitle="Attempt assigned lab assessments with live countdown timers, automatic answer saving, seamless resume, instant grading, exports, and QR certificates."
+          actions={
+            <button
+              type="button"
+              className="hero-ghost-btn"
+              onClick={backToDashboard}
+              disabled={Boolean(activeQuiz)}
+            >
+              <ArrowLeft size={16} />
+              <span>Back to Student Dashboard</span>
+            </button>
+          }
+          metrics={[
+            { label: "Available", value: quizzes.length },
+            { label: "History", value: history.length },
+          ]}
+        />
 
         {/* ERROR */}
         {error && (

@@ -2,8 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { Menu, X, LogOut } from "lucide-react";
 import gsap from "gsap";
+import { useGSAP } from "@gsap/react";
 import ThemeToggle from "./ThemeToggle";
 import NotificationBell from "./NotificationBell";
+
+gsap.registerPlugin(useGSAP);
 
 const NAVIGATION = {
   admin: [
@@ -13,16 +16,18 @@ const NAVIGATION = {
   faculty: [
     { label: "Dashboard", to: "/faculty", end: true },
     { label: "MCQ Tests", to: "/faculty/quizzes" },
+    { label: "AI Assistant", to: "/faculty/assistant" },
   ],
   student: [
     { label: "Dashboard", to: "/student", end: true },
     { label: "MCQ Tests", to: "/student/quizzes" },
+    { label: "AI Assistant", to: "/student/assistant" },
   ],
 };
 
 /**
  * Sticky frosted-glass dashboard navbar with role-based navigation,
- * scroll progress bar, notification bell, theme switch, and GSAP entrance.
+ * scroll progress bar, notification bell, theme switch, and @gsap/react entrance.
  */
 const Navbar = ({
   role = "student",
@@ -43,14 +48,14 @@ const Navbar = ({
   }, [location.pathname, location.hash]);
 
   // Subtle mount animation while clearing transform so fixed popovers position to viewport
-  useEffect(() => {
-    const prefersReducedMotion =
-      typeof window !== "undefined" &&
-      window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+  useGSAP(
+    () => {
+      const prefersReducedMotion =
+        typeof window !== "undefined" &&
+        window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
 
-    if (prefersReducedMotion || !headerRef.current) return undefined;
+      if (prefersReducedMotion || !headerRef.current) return;
 
-    const ctx = gsap.context(() => {
       gsap.from(headerRef.current, {
         y: -14,
         opacity: 0,
@@ -58,10 +63,9 @@ const Navbar = ({
         ease: "power3.out",
         clearProps: "transform,opacity",
       });
-    }, headerRef);
-
-    return () => ctx.revert();
-  }, []);
+    },
+    { scope: headerRef }
+  );
 
   // Track page scroll for elevated frosted glass header & top progress bar
   useEffect(() => {

@@ -9,6 +9,8 @@ import { useAuth } from "../context/AuthContext";
 import DashboardHeader from "../components/DashboardHeader";
 import CreateStudentCard from "../components/CreateStudentCard";
 import AnimatedCounter from "../components/AnimatedCounter";
+import HeroBanner from "../components/HeroBanner";
+import heroAdminImg from "../assets/backgrounds/hero-admin.webp";
 import { generateMcqCertificate } from "../utils/generateMcqCertificate";
 
 const AdminDashboard = () => {
@@ -868,13 +870,27 @@ const AdminDashboard = () => {
       />
 
       <main id="dashboard-overview" className="dashboard-content">
-
-        <h1>Admin Dashboard</h1>
-
-        <p>
-          Manage students, faculty, subjects, practicals
-          and student submissions.
-        </p>
+        <HeroBanner
+          image={heroAdminImg}
+          badge="University Admin Control Center"
+          title="Admin Dashboard"
+          subtitle="Manage faculty, students, subjects, practical assignments, MCQ examinations, certificates, and live academic analytics."
+          actions={
+            <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+              <a href="#submission-overview" className="hero-primary-btn" style={{ textDecoration: "none" }}>
+                Submission Overview
+              </a>
+              <a href="#mcq-results" className="hero-ghost-btn" style={{ textDecoration: "none" }}>
+                MCQ Results
+              </a>
+            </div>
+          }
+          metrics={[
+            { label: "Total Users", value: users.length },
+            { label: "Subjects", value: subjects.length },
+            { label: "Practicals", value: practicals.length },
+          ]}
+        />
 
         {/* ERROR MESSAGE */}
         {error && (
@@ -924,6 +940,67 @@ const AdminDashboard = () => {
           </div>
 
         </div>
+
+        {/* LIVE SYSTEM ACTIVITY & HIGHLIGHTS */}
+        <section className="highlights-grid" aria-label="Recent Platform Activity">
+          <div className="dashboard-card" style={{ marginBottom: 0 }}>
+            <h3>Recent Lab Submissions</h3>
+            {submissions.length === 0 ? (
+              <p className="empty-state">No student practical submissions recorded yet.</p>
+            ) : (
+              <div className="activity-timeline-list">
+                {submissions.slice(0, 4).map((sub) => (
+                  <div key={sub._id} className="activity-timeline-item">
+                    <span
+                      className={`activity-dot ${
+                        String(sub.status).toLowerCase() === "reviewed"
+                          ? "is-teal"
+                          : "is-amber"
+                      }`}
+                    />
+                    <div className="activity-body">
+                      <strong>
+                        {sub.studentId?.name || "Student"} · {sub.practicalId?.title || "Practical"}
+                      </strong>
+                      <small>
+                        Status: {sub.status || "pending"}
+                        {sub.submittedAt
+                          ? ` · ${new Date(sub.submittedAt).toLocaleDateString()}`
+                          : ""}
+                      </small>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="dashboard-card" style={{ marginBottom: 0 }}>
+            <h3>Recent Completed MCQs</h3>
+            {completedQuizAttempts.length === 0 ? (
+              <p className="empty-state">No completed MCQ quiz attempts yet.</p>
+            ) : (
+              <div className="activity-timeline-list">
+                {completedQuizAttempts.slice(0, 4).map((attempt) => (
+                  <div key={attempt._id} className="activity-timeline-item">
+                    <span className="activity-dot" />
+                    <div className="activity-body">
+                      <strong>
+                        {attempt.studentId?.name || "Student"} · {attempt.quizId?.title || "MCQ Test"}
+                      </strong>
+                      <small>
+                        Score: {attempt.score ?? 0}/{attempt.totalMarks ?? 0} ·{" "}
+                        {attempt.submittedAt
+                          ? new Date(attempt.submittedAt).toLocaleDateString()
+                          : "Submitted"}
+                      </small>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
 
         {/* ==========================================
             ADVANCED ANALYTICS DASHBOARD

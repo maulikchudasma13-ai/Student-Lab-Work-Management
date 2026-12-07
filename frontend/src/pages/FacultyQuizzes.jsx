@@ -9,10 +9,8 @@ import {
   Send,
   Save,
   Eye,
-  Clock,
   X,
   Users,
-  Download,
   FileSpreadsheet,
   FileText,
   Award,
@@ -24,6 +22,8 @@ import * as XLSX from "xlsx";
 import api from "../api/axios";
 import { useAuth } from "../context/AuthContext";
 import DashboardHeader from "../components/DashboardHeader";
+import HeroBanner from "../components/HeroBanner";
+import heroFacultyImg from "../assets/backgrounds/hero-faculty.webp";
 import generateMcqCertificate from "../utils/generateMcqCertificate";
 
 const emptyQuestion = () => ({
@@ -525,23 +525,26 @@ const FacultyQuizzes = () => {
       />
 
       <main className="dashboard-content">
-
-        {/* BACK BUTTON */}
-        <button
-          type="button"
-          className="view-button"
-          onClick={() => navigate("/faculty")}
-        >
-          <ArrowLeft size={16} />
-          Back to Faculty Dashboard
-        </button>
-
-        <h1>Online MCQ Test Management</h1>
-
-        <p>
-          Create MCQ tests, assign students and
-          publish online examinations.
-        </p>
+        <HeroBanner
+          image={heroFacultyImg}
+          badge="Online MCQ Examination Suite"
+          title="Online MCQ Test Management"
+          subtitle="Author structured 4-option MCQ assessments, assign student cohorts, publish tests, analyze scores, export PDF/Excel reports, and issue certificates."
+          actions={
+            <button
+              type="button"
+              className="hero-ghost-btn"
+              onClick={() => navigate("/faculty")}
+            >
+              <ArrowLeft size={16} />
+              <span>Back to Faculty Dashboard</span>
+            </button>
+          }
+          metrics={[
+            { label: "Total Quizzes", value: quizzes.length },
+            { label: "Students", value: students.length },
+          ]}
+        />
 
         {/* ERROR MESSAGE */}
         {error && (

@@ -5,6 +5,7 @@ import { BrowserRouter } from "react-router-dom";
 import App from "./App";
 import { AuthProvider } from "./context/AuthContext";
 import "./styles/dashboard.css";
+import "./styles/premium.css";
 import "./styles/scroll.css";
 
 ReactDOM.createRoot(document.getElementById("root")).render(

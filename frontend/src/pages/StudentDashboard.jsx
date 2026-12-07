@@ -6,6 +6,9 @@ import api from "../api/axios";
 import { useAuth } from "../context/AuthContext";
 import DashboardHeader from "../components/DashboardHeader";
 import AnimatedCounter from "../components/AnimatedCounter";
+import HeroBanner from "../components/HeroBanner";
+import AIStudyPromoCard from "../components/AIStudyPromoCard";
+import heroStudentImg from "../assets/backgrounds/hero-student.webp";
 import {
   Activity,
   CheckCircle2,
@@ -439,9 +442,35 @@ const StudentDashboard = () => {
       />
 
       <main className="dashboard-content">
-
-        <h1>Student Dashboard</h1>
-        <p>View practicals and submit your lab work.</p>
+        <HeroBanner
+          image={heroStudentImg}
+          badge="Smart Student Learning Hub"
+          title="Student Dashboard"
+          subtitle="Track assigned lab practicals, upload lab PDFs & output screenshots, take timed MCQ tests, download QR certificates, and study smarter with AI."
+          actions={
+            <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+              <button
+                type="button"
+                className="hero-primary-btn"
+                onClick={() => navigate("/student/assistant")}
+              >
+                Ask AI Study Assistant
+              </button>
+              <button
+                type="button"
+                className="hero-ghost-btn"
+                onClick={() => navigate("/student/quizzes")}
+              >
+                Online MCQ Tests
+              </button>
+            </div>
+          }
+          metrics={[
+            { label: "Assigned", value: practicals.length },
+            { label: "Completed", value: completedPracticalCount },
+            { label: "MCQs Done", value: completedQuizAttempts.length },
+          ]}
+        />
 
         {/* DASHBOARD STATISTICS */}
         <div className="dashboard-stats">
@@ -489,6 +518,77 @@ const StudentDashboard = () => {
 
         </div>
 
+        <AIStudyPromoCard role="student" />
+
+        {/* LIVE STUDENT HIGHLIGHTS */}
+        <section className="highlights-grid" aria-label="Upcoming Assignments and Recent Activity">
+          <div className="dashboard-card" style={{ marginBottom: 0 }}>
+            <h3>Upcoming Practical Assignments</h3>
+            {practicals.length === 0 ? (
+              <p className="empty-state">No practical assignments pending right now.</p>
+            ) : (
+              <div className="activity-timeline-list">
+                {practicals.slice(0, 4).map((item) => (
+                  <div key={item._id} className="activity-timeline-item">
+                    <span className="activity-dot" />
+                    <div className="activity-body">
+                      <strong>{item.title}</strong>
+                      <small>
+                        {item.subjectId?.name || "Subject"} · Due:{" "}
+                        {item.dueDate
+                          ? new Date(item.dueDate).toLocaleDateString()
+                          : "Open"}
+                      </small>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="dashboard-card" style={{ marginBottom: 0 }}>
+            <h3>Recent Lab Submissions &amp; Results</h3>
+            {submissions.length === 0 && completedQuizAttempts.length === 0 ? (
+              <p className="empty-state">
+                Submit a practical or complete an MCQ test to see your activity timeline.
+              </p>
+            ) : (
+              <div className="activity-timeline-list">
+                {submissions.slice(0, 2).map((sub) => (
+                  <div key={sub._id} className="activity-timeline-item">
+                    <span
+                      className={`activity-dot ${
+                        String(sub.status).toLowerCase() === "reviewed"
+                          ? "is-teal"
+                          : "is-amber"
+                      }`}
+                    />
+                    <div className="activity-body">
+                      <strong>{sub.practicalId?.title || "Practical Submission"}</strong>
+                      <small>
+                        Status: {sub.status || "submitted"}
+                        {sub.marks !== undefined && sub.marks !== null
+                          ? ` · Marks: ${sub.marks}`
+                          : ""}
+                      </small>
+                    </div>
+                  </div>
+                ))}
+                {completedQuizAttempts.slice(0, 2).map((attempt) => (
+                  <div key={attempt._id} className="activity-timeline-item">
+                    <span className="activity-dot is-teal" />
+                    <div className="activity-body">
+                      <strong>{attempt.quizId?.title || "MCQ Test"}</strong>
+                      <small>
+                        Score: {attempt.score ?? 0}/{attempt.totalMarks ?? 0}
+                      </small>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
 
         {/* MY MCQ ANALYTICS */}
         <section className="dashboard-card">

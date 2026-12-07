@@ -4,12 +4,13 @@ import { ArrowUp } from "lucide-react";
 import Lenis from "lenis";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
+import { useGSAP } from "@gsap/react";
 
-gsap.registerPlugin(ScrollTrigger);
+gsap.registerPlugin(ScrollTrigger, useGSAP);
 
 /**
- * Configures global Lenis smooth scrolling paired with GSAP ScrollTrigger
- * section/card reveal animations and a scroll-to-top action.
+ * Configures global Lenis smooth scrolling paired with @gsap/react useGSAP
+ * ScrollTrigger section reveals, hero parallax, modal animations, and a scroll-to-top button.
  */
 const ScrollAnimations = () => {
   const location = useLocation();
@@ -59,24 +60,27 @@ const ScrollAnimations = () => {
     };
   }, []);
 
-  // Re-evaluate Lenis + ScrollTrigger reveal animations on route & async card mounts
+  // Reset scroll position when navigating between routes without hash anchors
   useEffect(() => {
-    const prefersReducedMotion =
-      typeof window !== "undefined" &&
-      window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
-
     if (window.__slwmLenis) {
       if (!location.hash) {
         window.__slwmLenis.scrollTo(0, { immediate: true });
       }
       window.__slwmLenis.resize();
     }
+  }, [location.pathname, location.hash]);
 
-    if (prefersReducedMotion) return undefined;
+  // Configure @gsap/react useGSAP reveals, charts, hero parallax, and modal animations
+  useGSAP(
+    (_context, contextSafe) => {
+      const prefersReducedMotion =
+        typeof window !== "undefined" &&
+        window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
 
-    let isDisposed = false;
+      if (prefersReducedMotion) return undefined;
 
-    const ctx = gsap.context(() => {
+      let isDisposed = false;
+
       const animateBatchElements = (
         selector,
         doneClass,
@@ -134,7 +138,7 @@ const ScrollAnimations = () => {
         }
       };
 
-      const revealBatch = () => {
+      const revealDynamicElements = () => {
         if (isDisposed) return;
 
         animateBatchElements(
@@ -181,6 +185,52 @@ const ScrollAnimations = () => {
           { scale: 1, opacity: 1, duration: 0.38, stagger: 0.035, ease: "back.out(1.7)" }
         );
 
+        // Subtle modal entrance when opened dynamically
+        const freshModals = Array.from(
+          document.querySelectorAll(".admin-modal:not(.is-modal-revealed)")
+        );
+        if (freshModals.length > 0) {
+          freshModals.forEach((m) => m.classList.add("is-modal-revealed"));
+          gsap.fromTo(
+            freshModals,
+            { y: 14, scale: 0.97, opacity: 0.4 },
+            {
+              y: 0,
+              scale: 1,
+              opacity: 1,
+              duration: 0.28,
+              ease: "power2.out",
+              clearProps: "transform,opacity",
+            }
+          );
+        }
+
+        // Subtle hero image scroll parallax on non-mobile viewports
+        if (window.innerWidth >= 768) {
+          const heroImages = Array.from(
+            document.querySelectorAll('[data-gsap-parallax="hero"]:not(.is-parallax-bound)')
+          );
+          heroImages.forEach((img) => {
+            img.classList.add("is-parallax-bound");
+            const container = img.closest(".slwm-hero") || img.parentElement;
+            if (!container) return;
+            gsap.fromTo(
+              img,
+              { yPercent: -5 },
+              {
+                yPercent: 5,
+                ease: "none",
+                scrollTrigger: {
+                  trigger: container,
+                  start: "top bottom",
+                  end: "bottom top",
+                  scrub: true,
+                },
+              }
+            );
+          });
+        }
+
         ScrollTrigger.refresh();
       };
 
@@ -209,8 +259,9 @@ const ScrollAnimations = () => {
         });
       }
 
-      revealBatch();
+      revealDynamicElements();
 
+      const safeReveal = contextSafe(revealDynamicElements);
       let debounceId = null;
       const rootNode = document.querySelector(".dashboard-content") || document.body;
       const observer = new MutationObserver(() => {
@@ -218,9 +269,7 @@ const ScrollAnimations = () => {
         if (debounceId) window.clearTimeout(debounceId);
         debounceId = window.setTimeout(() => {
           if (isDisposed) return;
-          ctx.add(() => {
-            revealBatch();
-          });
+          safeReveal();
           window.__slwmLenis?.resize();
         }, 90);
       });
@@ -228,16 +277,13 @@ const ScrollAnimations = () => {
       observer.observe(rootNode, { childList: true, subtree: true });
 
       return () => {
+        isDisposed = true;
         if (debounceId) window.clearTimeout(debounceId);
         observer.disconnect();
       };
-    });
-
-    return () => {
-      isDisposed = true;
-      ctx.revert();
-    };
-  }, [location.pathname]);
+    },
+    { dependencies: [location.pathname], revertOnUpdate: true }
+  );
 
   const scrollToTop = () => {
     if (window.__slwmLenis) {

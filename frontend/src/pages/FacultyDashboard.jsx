@@ -4,6 +4,9 @@ import { useAuth } from "../context/AuthContext";
 import DashboardHeader from "../components/DashboardHeader";
 import CreateStudentCard from "../components/CreateStudentCard";
 import AnimatedCounter from "../components/AnimatedCounter";
+import HeroBanner from "../components/HeroBanner";
+import AIStudyPromoCard from "../components/AIStudyPromoCard";
+import heroFacultyImg from "../assets/backgrounds/hero-faculty.webp";
 import {
   BadgeCheck,
   BarChart3,
@@ -128,7 +131,7 @@ const FacultyDashboard = () => {
                 quiz.subjectId?.name ||
                 "N/A",
             }));
-          } catch (resultError) {
+          } catch {
             failedQuizResultRequests += 1;
             return [];
           }
@@ -748,23 +751,35 @@ const FacultyDashboard = () => {
       />
 
       <main className="dashboard-content">
-
-        <h1>Faculty Dashboard</h1>
-
-        <div className="quiz-dashboard-action">
-          <button
-            type="button"
-            className="edit-button"
-            onClick={() => navigate("/faculty/quizzes")}
-          >
-            Manage MCQ Tests
-          </button>
-        </div>
-
-        <p>
-          Manage subjects, practical assignments and
-          student submissions.
-        </p>
+        <HeroBanner
+          image={heroFacultyImg}
+          badge="Faculty Lab & MCQ Workspace"
+          title="Faculty Dashboard"
+          subtitle="Create and assign laboratory practicals, review uploaded student work with marks and feedback, conduct MCQ tests, and prepare course study notes with AI."
+          actions={
+            <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+              <button
+                type="button"
+                className="hero-primary-btn"
+                onClick={() => navigate("/faculty/quizzes")}
+              >
+                Manage MCQ Tests
+              </button>
+              <button
+                type="button"
+                className="hero-ghost-btn"
+                onClick={() => navigate("/faculty/assistant")}
+              >
+                Open AI Assistant
+              </button>
+            </div>
+          }
+          metrics={[
+            { label: "Practicals", value: practicals.length },
+            { label: "Submissions", value: totalSubmissionsCount },
+            { label: "MCQ Tests", value: quizzes.length },
+          ]}
+        />
 
         {/* DASHBOARD STATISTICS */}
         <div className="dashboard-stats">
@@ -790,6 +805,59 @@ const FacultyDashboard = () => {
           </div>
 
         </div>
+
+        <AIStudyPromoCard role="faculty" />
+
+        {/* LIVE HIGHLIGHTS: UPCOMING PRACTICALS & RECENT QUIZ SUBMISSIONS */}
+        <section className="highlights-grid" aria-label="Faculty Highlights">
+          <div className="dashboard-card" style={{ marginBottom: 0 }}>
+            <h3>Active Practical Deadlines</h3>
+            {practicals.length === 0 ? (
+              <p className="empty-state">No practical assignments created yet.</p>
+            ) : (
+              <div className="activity-timeline-list">
+                {practicals.slice(0, 4).map((item) => (
+                  <div key={item._id} className="activity-timeline-item">
+                    <span className="activity-dot is-teal" />
+                    <div className="activity-body">
+                      <strong>{item.title}</strong>
+                      <small>
+                        {item.subjectId?.name || "Subject"} · Due:{" "}
+                        {item.dueDate
+                          ? new Date(item.dueDate).toLocaleDateString()
+                          : "No deadline"}
+                      </small>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="dashboard-card" style={{ marginBottom: 0 }}>
+            <h3>Recent MCQ Attempts</h3>
+            {quizAttempts.length === 0 ? (
+              <p className="empty-state">No student quiz attempts recorded yet.</p>
+            ) : (
+              <div className="activity-timeline-list">
+                {quizAttempts.slice(0, 4).map((attempt) => (
+                  <div key={attempt._id} className="activity-timeline-item">
+                    <span className="activity-dot" />
+                    <div className="activity-body">
+                      <strong>
+                        {attempt.studentId?.name || "Student"} · {attempt.quizTitle || "MCQ"}
+                      </strong>
+                      <small>
+                        Score: {attempt.score ?? 0}/{attempt.totalMarks ?? 0} ·{" "}
+                        {attempt.subjectName || "N/A"}
+                      </small>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
 
         {/* FACULTY MCQ ANALYTICS */}
         <section className="dashboard-card" style={{ marginTop: "20px" }}>

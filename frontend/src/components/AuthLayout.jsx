@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ShieldCheck, BookOpen, GraduationCap } from "lucide-react";
-import authHeroImg from "../assets/auth-hero.jpg";
+import authHeroWebp from "../assets/backgrounds/auth-hero.webp";
+import authHeroJpg from "../assets/auth-hero.jpg";
 import ThemeToggle from "./ThemeToggle";
 
 const SHOWCASE_SLIDES = [
@@ -11,6 +12,10 @@ const SHOWCASE_SLIDES = [
   {
     badge: "Online MCQ Examinations",
     text: "Attempt timed MCQ assessments with automatic answer saving, live countdown timers, resume support, and instant score analytics.",
+  },
+  {
+    badge: "AI Study Assistant",
+    text: "Learn MERN, Python, DBMS/SQL, PL/SQL, Java, and Data Structures step-by-step and summarize uploaded study PDFs in English, Gujarati, or Hindi.",
   },
   {
     badge: "QR-Verified Certificates",
@@ -30,6 +35,7 @@ const AuthLayout = ({
   bottomStrip,
 }) => {
   const [activeSlide, setActiveSlide] = useState(0);
+  const [heroSrc, setHeroSrc] = useState(authHeroWebp);
 
   useEffect(() => {
     const prefersReducedMotion =
@@ -53,9 +59,12 @@ const AuthLayout = ({
         {/* LEFT SHOWCASE PANEL */}
         <aside className="auth-visual-panel" aria-label="System Highlights">
           <img
-            src={authHeroImg}
+            src={heroSrc}
             alt="University student working on laboratory coursework on a laptop"
             className="auth-hero-image"
+            onError={() => {
+              if (heroSrc !== authHeroJpg) setHeroSrc(authHeroJpg);
+            }}
           />
           <div className="auth-visual-scrim" aria-hidden="true" />
 
