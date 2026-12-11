@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import Subject from "../models/Subject.js";
 import Practical from "../models/Practical.js";
+import Syllabus from "../models/Syllabus.js";
 import User from "../models/User.js";
 
 // CREATE SUBJECT
@@ -154,10 +155,17 @@ export const deleteSubject = async (req, res) => {
     }
 
     const practicalCount = await Practical.countDocuments({ subjectId: subject._id });
+    const syllabusCount = await Syllabus.countDocuments({ subjectId: subject._id });
 
     if (practicalCount > 0) {
       return res.status(409).json({
         message: `This subject is used by ${practicalCount} practical(s). Delete or reassign those practicals before deleting this subject.`,
+      });
+    }
+
+    if (syllabusCount > 0) {
+      return res.status(409).json({
+        message: `This subject is used by ${syllabusCount} syllabus/syllabi. Delete or reassign those syllabi before deleting this subject.`,
       });
     }
 

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import {
   Mail,
   Lock,
@@ -8,13 +8,32 @@ import {
   AlertCircle,
   HelpCircle,
   ShieldCheck,
+  LoaderCircle,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
+import { useToast } from "../context/ToastContext";
 import AuthLayout from "../components/AuthLayout";
 import "../styles/auth.css";
 
+const VALID_ROLES = new Set(["admin", "faculty", "student"]);
+
+const resolvePostLoginRoute = (user, fromLocation) => {
+  const fallback = `/${user.role}`;
+  const requestedPath = fromLocation?.pathname || "";
+  if (!requestedPath) return fallback;
+
+  const isRoleAllowedPath =
+    requestedPath === "/profile" ||
+    requestedPath.startsWith(`/${user.role}`);
+
+  if (!isRoleAllowedPath) return fallback;
+  return `${requestedPath}${fromLocation?.search || ""}${fromLocation?.hash || ""}`;
+};
+
 const Login = () => {
-  const { login } = useAuth();
+  const { user, login } = useAuth();
+  const toast = useToast();
+  const location = useLocation();
   const navigate = useNavigate();
 
   const [form, setForm] = useState({
@@ -27,16 +46,52 @@ const Login = () => {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
+  if (user && VALID_ROLES.has(user.role)) {
+    return (
+      <Navigate to={resolvePostLoginRoute(user, location.state?.from)} replace />
+    );
+  }
+
+  const updateField = (field, value) => {
+    if (error) setError("");
+    setForm((prev) => ({ ...prev, [field]: value }));
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (loading) return;
+
+    const cleanEmail = form.email.trim().toLowerCase();
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setError("Please enter a valid email address.");
+      return;
+    }
+
+    if (!form.password || !form.password.trim()) {
+      setError("Please enter your password.");
+      return;
+    }
+
     setError("");
     setLoading(true);
 
     try {
-      const user = await login(form);
-      navigate(`/${user.role}`, { replace: true });
+      const signedInUser = await login({
+        email: cleanEmail,
+        password: form.password,
+      });
+      toast?.success(
+        `Login successful. Welcome back, ${signedInUser?.name || "User"}!`
+      );
+      navigate(resolvePostLoginRoute(signedInUser, location.state?.from), {
+        replace: true,
+      });
     } catch (err) {
-      setError(err.response?.data?.message || "Invalid email or password");
+      const msg =
+        err.response?.data?.message ||
+        err.message ||
+        "Invalid email or password";
+      setError(msg);
     } finally {
       setLoading(false);
     }
@@ -68,7 +123,7 @@ const Login = () => {
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="auth-form">
+      <form onSubmit={handleSubmit} className="auth-form" noValidate>
         <div className="auth-input-group">
           <label htmlFor="login-email">Email</label>
           <div className="auth-input-wrapper">
@@ -79,7 +134,8 @@ const Login = () => {
               placeholder="name@university.edu"
               autoComplete="email"
               value={form.email}
-              onChange={(e) => setForm({ ...form, email: e.target.value })}
+              onChange={(e) => updateField("email", e.target.value)}
+              disabled={loading}
               required
             />
           </div>
@@ -95,13 +151,15 @@ const Login = () => {
               placeholder="Enter your password"
               autoComplete="current-password"
               value={form.password}
-              onChange={(e) => setForm({ ...form, password: e.target.value })}
+              onChange={(e) => updateField("password", e.target.value)}
+              disabled={loading}
               required
             />
             <button
               type="button"
               className="auth-password-toggle"
               onClick={() => setShowPassword((prev) => !prev)}
+              disabled={loading}
               aria-label={showPassword ? "Hide password" : "Show password"}
               title={showPassword ? "Hide password" : "Show password"}
             >
@@ -131,7 +189,18 @@ const Login = () => {
         )}
 
         <button type="submit" className="auth-submit-btn" disabled={loading}>
-          {loading ? "Signing in..." : "Login"}
+          {loading ? (
+            <>
+              <LoaderCircle
+                size={17}
+                className="working-icon-animation"
+                aria-hidden="true"
+              />
+              <span>Signing in...</span>
+            </>
+          ) : (
+            <span>Login</span>
+          )}
         </button>
       </form>
     </AuthLayout>

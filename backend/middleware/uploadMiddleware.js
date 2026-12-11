@@ -26,23 +26,25 @@ const storage = multer.diskStorage({
 const fileFilter = (req, file, cb) => {
   const extension = path.extname(file.originalname).toLowerCase();
 
+  const mime = String(file.mimetype || "").toLowerCase();
+
   if (
     file.fieldname === "pdfFile" &&
     extension === ".pdf" &&
-    file.mimetype === "application/pdf"
+    (mime === "application/pdf" || mime === "application/x-pdf")
   ) {
     return cb(null, true);
   }
 
   const allowedImages = {
-    ".jpg": "image/jpeg",
-    ".jpeg": "image/jpeg",
-    ".png": "image/png",
+    ".jpg": new Set(["image/jpeg", "image/jpg", "image/pjpeg"]),
+    ".jpeg": new Set(["image/jpeg", "image/jpg", "image/pjpeg"]),
+    ".png": new Set(["image/png", "image/x-png"]),
   };
 
   if (
     file.fieldname === "imageFiles" &&
-    allowedImages[extension] === file.mimetype
+    allowedImages[extension]?.has(mime)
   ) {
     return cb(null, true);
   }

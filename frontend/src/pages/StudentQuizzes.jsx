@@ -3,15 +3,20 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
+  ArrowRight,
   Clock,
   ClipboardList,
   CheckCircle2,
+  Eye,
+  LayoutList,
+  RefreshCw,
   Trophy,
   Play,
   Send,
   FileSpreadsheet,
   FileText,
   Award,
+  X,
 } from "lucide-react";
 
 import { jsPDF } from "jspdf";
@@ -21,8 +26,11 @@ import * as XLSX from "xlsx";
 import api from "../api/axios";
 import { generateMcqCertificate } from "../utils/generateMcqCertificate";
 import { useAuth } from "../context/AuthContext";
+import { useToast } from "../context/ToastContext";
 import DashboardHeader from "../components/DashboardHeader";
 import HeroBanner from "../components/HeroBanner";
+import { MotionModal } from "../components/MotionPrimitives";
+import QuizReviewBreakdown from "../components/QuizReviewBreakdown";
 import heroStudentImg from "../assets/backgrounds/hero-student.webp";
 
 // ==========================================
@@ -93,6 +101,7 @@ const getAttemptTitle = (attempt) =>
 const StudentQuizzes = () => {
   const navigate = useNavigate();
   const { user, logout } = useAuth();
+  const toast = useToast();
 
   // DATA
   const [quizzes, setQuizzes] = useState([]);
@@ -102,9 +111,12 @@ const StudentQuizzes = () => {
   const [activeQuiz, setActiveQuiz] = useState(null);
   const [answers, setAnswers] = useState({});
   const [remainingSeconds, setRemainingSeconds] = useState(0);
+  const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
+  const [viewAllQuestions, setViewAllQuestions] = useState(false);
 
-  // RESULT
+  // RESULT & HISTORY REVIEW
   const [result, setResult] = useState(null);
+  const [reviewAttempt, setReviewAttempt] = useState(null);
 
   // LOADING
   const [loading, setLoading] = useState(false);
@@ -327,6 +339,8 @@ const StudentQuizzes = () => {
 
       answersRef.current = restored;
       setAnswers(restored);
+      setCurrentQuestionIndex(0);
+      setViewAllQuestions(false);
 
       // Set active quiz
       setActiveQuiz({
@@ -343,20 +357,20 @@ const StudentQuizzes = () => {
         )
       );
 
-      setMessage(
-        data.resumed
-          ? "Your previous test has been resumed successfully."
-          : "Your MCQ test has started successfully."
-      );
+      const startMsg = data.resumed
+        ? "Your previous test has been resumed successfully."
+        : "Your MCQ test has started successfully.";
+      setMessage(startMsg);
+      toast?.info(startMsg);
 
       setSaveStatus(
         data.resumed ? "Previous answers restored" : ""
       );
     } catch (err) {
-      setError(
-        err.response?.data?.message ||
-          "Unable to start or resume test."
-      );
+      const errMsg =
+        err.response?.data?.message || "Unable to start or resume test.";
+      setError(errMsg);
+      toast?.error(errMsg);
 
       await loadData();
     } finally {
@@ -475,24 +489,23 @@ const StudentQuizzes = () => {
         setRemainingSeconds(0);
         setSaveStatus("");
 
-        setMessage(
-          automatic
-            ? "Time finished. Your test was submitted automatically."
-            : "Your MCQ test was submitted successfully!"
-        );
+        const okMsg = automatic
+          ? "Time finished. Your test was submitted automatically."
+          : "Your MCQ test was submitted successfully!";
+        setMessage(okMsg);
+        toast?.success(okMsg);
 
         await loadData();
       } catch (err) {
-        setError(
-          err.response?.data?.message ||
-            "Unable to submit test"
-        );
+        const errMsg = err.response?.data?.message || "Unable to submit test";
+        setError(errMsg);
+        toast?.error(errMsg);
       } finally {
         submitLock.current = false;
         setSubmitting(false);
       }
     },
-    [activeQuiz, loadData]
+    [activeQuiz, loadData, toast]
   );
 
   // ==========================================
@@ -643,14 +656,14 @@ const StudentQuizzes = () => {
               </small>
             )}
 
-            <div className="practical-actions">
+            <div className="quiz-result-actions">
               <button
                 type="button"
                 className="view-button"
                 onClick={() => downloadResultsPDF([result])}
                 disabled={!isCompletedAttempt(result)}
               >
-                <FileText size={16} />
+                <FileText size={16} aria-hidden="true" />
                 <span>Download Result PDF</span>
               </button>
 
@@ -660,7 +673,7 @@ const StudentQuizzes = () => {
                 onClick={() => downloadResultsExcel([result])}
                 disabled={!isCompletedAttempt(result)}
               >
-                <FileSpreadsheet size={16} />
+                <FileSpreadsheet size={16} aria-hidden="true" />
                 <span>Download Result Excel</span>
               </button>
 
@@ -670,21 +683,29 @@ const StudentQuizzes = () => {
                 onClick={() => downloadCertificate(result)}
                 disabled={!isCompletedAttempt(result)}
               >
-                <Award size={16} />
+                <Award size={16} aria-hidden="true" />
                 <span>Download Certificate</span>
+              </button>
+
+              <button
+                type="button"
+                className="view-button"
+                onClick={() => {
+                  setResult(null);
+                  setMessage("");
+                }}
+              >
+                <ClipboardList size={16} aria-hidden="true" />
+                <span>View Available Tests</span>
               </button>
             </div>
 
-            <button
-              type="button"
-              className="view-button"
-              onClick={() => {
-                setResult(null);
-                setMessage("");
-              }}
-            >
-              View Available Tests
-            </button>
+            <div style={{ marginTop: 22 }}>
+              <h3 style={{ textAlign: "left", marginBottom: 8 }}>
+                Answer Key &amp; Question Review
+              </h3>
+              <QuizReviewBreakdown attempt={result} />
+            </div>
 
           </section>
         )}
@@ -703,7 +724,8 @@ const StudentQuizzes = () => {
                 <p>{activeQuiz.description}</p>
 
                 <small>
-                  Questions: {activeQuiz.questions.length}
+                  Question {Math.min(currentQuestionIndex + 1, activeQuiz.questions.length)} of{" "}
+                  {activeQuiz.questions.length}
                 </small>
               </div>
 
@@ -749,24 +771,93 @@ const StudentQuizzes = () => {
               />
             </div>
 
-            <p>
-              Answered: {Object.keys(answers).length} /{" "}
-              {activeQuiz.questions.length}
-            </p>
+            <div className="quiz-navigator-bar">
+              <div className="quiz-navigator-top">
+                <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
+                  <strong>
+                    Answered: {Object.keys(answers).length} / {activeQuiz.questions.length}
+                  </strong>
+                  {!viewAllQuestions && activeQuiz.questions[currentQuestionIndex] && (
+                    <span className="status-badge pending">
+                      {answers[activeQuiz.questions[currentQuestionIndex]._id] !== undefined
+                        ? `Selected: Option ${String.fromCharCode(
+                            65 + answers[activeQuiz.questions[currentQuestionIndex]._id]
+                          )}`
+                        : "Current question: Not selected yet"}
+                    </span>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  className="view-button"
+                  style={{ minHeight: 34, padding: "6px 12px", fontSize: 12.5 }}
+                  onClick={() => setViewAllQuestions((prev) => !prev)}
+                >
+                  <LayoutList size={15} aria-hidden="true" />
+                  <span>
+                    {viewAllQuestions ? "Single Question View" : "View All Questions"}
+                  </span>
+                </button>
+              </div>
+
+              <div className="quiz-palette-grid" aria-label="Question navigator">
+                {activeQuiz.questions.map((question, qIndex) => {
+                  const isAnswered = answers[question._id] !== undefined;
+                  const isCurrent = !viewAllQuestions && qIndex === currentQuestionIndex;
+                  return (
+                    <button
+                      key={question._id}
+                      type="button"
+                      className={`quiz-palette-btn${isAnswered ? " is-answered" : ""}${
+                        isCurrent ? " is-current" : ""
+                      }`}
+                      onClick={() => {
+                        setViewAllQuestions(false);
+                        setCurrentQuestionIndex(qIndex);
+                      }}
+                      title={`Jump to Question ${qIndex + 1}`}
+                    >
+                      {qIndex + 1}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
 
             {/* QUESTIONS */}
-            {activeQuiz.questions.map((question, index) => (
+            {(viewAllQuestions
+              ? activeQuiz.questions.map((question, idx) => ({ question, idx }))
+              : activeQuiz.questions[currentQuestionIndex]
+                ? [
+                    {
+                      question: activeQuiz.questions[currentQuestionIndex],
+                      idx: currentQuestionIndex,
+                    },
+                  ]
+                : []
+            ).map(({ question, idx: index }) => (
               <div
                 className="quiz-question-card"
                 key={question._id}
               >
-                <h3>
-                  Q{index + 1}. {question.questionText}
-                </h3>
+                <div className="section-title-row">
+                  <h3>
+                    Q{index + 1}. {question.questionText}
+                  </h3>
+                  <span className="status-badge pending">
+                    Marks: {question.marks}
+                  </span>
+                </div>
 
-                <small>
-                  Marks: {question.marks}
-                </small>
+                <p style={{ fontSize: 13, margin: "4px 0 10px" }}>
+                  Selected Choice:{" "}
+                  <strong>
+                    {answers[question._id] !== undefined
+                      ? `Option ${String.fromCharCode(65 + answers[question._id])}`
+                      : "None"}
+                  </strong>
+                </p>
 
                 <div className="student-quiz-options">
 
@@ -810,6 +901,36 @@ const StudentQuizzes = () => {
               </div>
             ))}
 
+            {!viewAllQuestions && activeQuiz.questions.length > 1 && (
+              <div className="quiz-step-controls">
+                <button
+                  type="button"
+                  className="cancel-button"
+                  disabled={currentQuestionIndex === 0}
+                  onClick={() =>
+                    setCurrentQuestionIndex((prev) => Math.max(0, prev - 1))
+                  }
+                >
+                  <ArrowLeft size={15} aria-hidden="true" />
+                  <span>Previous Question</span>
+                </button>
+
+                <button
+                  type="button"
+                  className="view-button"
+                  disabled={currentQuestionIndex >= activeQuiz.questions.length - 1}
+                  onClick={() =>
+                    setCurrentQuestionIndex((prev) =>
+                      Math.min(activeQuiz.questions.length - 1, prev + 1)
+                    )
+                  }
+                >
+                  <span>Next Question</span>
+                  <ArrowRight size={15} aria-hidden="true" />
+                </button>
+              </div>
+            )}
+
             {/* SUBMIT BUTTON */}
             <button
               type="button"
@@ -824,7 +945,7 @@ const StudentQuizzes = () => {
 
               {submitting
                 ? "Submitting..."
-                : "Submit Test"}
+                : "Submit Answers & Finish Test"}
             </button>
 
             {submitting && (
@@ -853,7 +974,12 @@ const StudentQuizzes = () => {
                 onClick={loadData}
                 disabled={loading}
               >
-                Refresh
+                <RefreshCw
+                  size={15}
+                  className={loading ? "working-icon-animation" : ""}
+                  aria-hidden="true"
+                />
+                <span>{loading ? "Refreshing..." : "Refresh"}</span>
               </button>
 
             </div>
@@ -1015,13 +1141,21 @@ const StudentQuizzes = () => {
                     </small>
 
                     {isCompletedAttempt(attempt) && (
-                      <div className="download-cert-wrapper">
+                      <div className="download-cert-wrapper" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                        <button
+                          type="button"
+                          className="view-button"
+                          onClick={() => setReviewAttempt(attempt)}
+                        >
+                          <Eye size={16} aria-hidden="true" />
+                          <span>Review Answers</span>
+                        </button>
                         <button
                           type="button"
                           className="download-cert-btn"
                           onClick={() => downloadCertificate(attempt)}
                         >
-                          <Award size={16} />
+                          <Award size={16} aria-hidden="true" />
                           <span>Download Certificate</span>
                         </button>
                       </div>
@@ -1036,6 +1170,42 @@ const StudentQuizzes = () => {
         )}
 
       </main>
+
+      <MotionModal
+        open={Boolean(reviewAttempt)}
+        onClose={() => setReviewAttempt(null)}
+        maxWidthClass="practical-edit-modal"
+        ariaLabel="Quiz Answer Review"
+      >
+        <div className="admin-modal-header">
+          <div>
+            <h2>{getAttemptTitle(reviewAttempt)}</h2>
+            <p>
+              Correct &amp; wrong answer breakdown with earned marks.
+            </p>
+          </div>
+          <button
+            type="button"
+            className="modal-close"
+            onClick={() => setReviewAttempt(null)}
+            aria-label="Close answer review"
+          >
+            <X size={18} aria-hidden="true" />
+          </button>
+        </div>
+
+        <QuizReviewBreakdown attempt={reviewAttempt} />
+
+        <div className="admin-modal-actions" style={{ marginTop: 16 }}>
+          <button
+            type="button"
+            className="cancel-button"
+            onClick={() => setReviewAttempt(null)}
+          >
+            Close
+          </button>
+        </div>
+      </MotionModal>
     </div>
   );
 };

@@ -35,6 +35,13 @@ const questionSchema = new mongoose.Schema(
       default: 1,
       min: 1,
     },
+
+    explanation: {
+      type: String,
+      trim: true,
+      default: "",
+      maxlength: 500,
+    },
   },
   {
     _id: true,

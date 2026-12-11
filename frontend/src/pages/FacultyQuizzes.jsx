@@ -6,6 +6,7 @@ import {
   Plus,
   Trash2,
   ClipboardList,
+  RefreshCw,
   Send,
   Save,
   Eye,
@@ -21,6 +22,7 @@ import * as XLSX from "xlsx";
 
 import api from "../api/axios";
 import { useAuth } from "../context/AuthContext";
+import { useToast } from "../context/ToastContext";
 import DashboardHeader from "../components/DashboardHeader";
 import HeroBanner from "../components/HeroBanner";
 import heroFacultyImg from "../assets/backgrounds/hero-faculty.webp";
@@ -31,11 +33,13 @@ const emptyQuestion = () => ({
   options: ["", "", "", ""],
   correctOption: 0,
   marks: 1,
+  explanation: "",
 });
 
 const FacultyQuizzes = () => {
   const navigate = useNavigate();
   const { user, logout } = useAuth();
+  const toast = useToast();
 
   const [subjects, setSubjects] = useState([]);
   const [students, setStudents] = useState([]);
@@ -227,6 +231,7 @@ const FacultyQuizzes = () => {
         ),
         correctOption: Number(question.correctOption),
         marks: Number(question.marks),
+        explanation: String(question.explanation || "").trim(),
       })),
 
       status: "draft",
@@ -237,7 +242,9 @@ const FacultyQuizzes = () => {
 
       await api.post("/quizzes", payload);
 
-      setMessage("Quiz created successfully as Draft!");
+      const okMsg = "Quiz created successfully as Draft!";
+      setMessage(okMsg);
+      toast?.success(okMsg);
 
       setForm({
         title: "",
@@ -251,10 +258,9 @@ const FacultyQuizzes = () => {
 
       await loadData();
     } catch (err) {
-      setError(
-        err.response?.data?.message ||
-          "Failed to create quiz"
-      );
+      const errMsg = err.response?.data?.message || "Failed to create quiz";
+      setError(errMsg);
+      toast?.error(errMsg);
     } finally {
       setSaving(false);
     }
@@ -279,14 +285,16 @@ const FacultyQuizzes = () => {
         status,
       });
 
-      setMessage(`Quiz ${status} successfully!`);
+      const okMsg = `Quiz ${status} successfully!`;
+      setMessage(okMsg);
+      toast?.success(okMsg);
 
       await loadData();
     } catch (err) {
-      setError(
-        err.response?.data?.message ||
-          "Unable to update quiz status"
-      );
+      const errMsg =
+        err.response?.data?.message || "Unable to update quiz status";
+      setError(errMsg);
+      toast?.error(errMsg);
     }
   };
 
@@ -790,22 +798,39 @@ const FacultyQuizzes = () => {
                     required
                   />
 
+                  <label>Answer Explanation (Optional · Shown after submission)</label>
+
+                  <textarea
+                    placeholder="Briefly explain why the correct option is right (optional)"
+                    value={question.explanation || ""}
+                    maxLength={500}
+                    onChange={(e) =>
+                      updateQuestion(
+                        questionIndex,
+                        "explanation",
+                        e.target.value
+                      )
+                    }
+                  />
+
                 </div>
               ))}
 
-              <button
-                type="button"
-                className="view-button"
-                onClick={addQuestion}
-              >
-                <Plus size={17} />
-                Add Another Question
-              </button>
+              <div className="quiz-add-question-row">
+                <button
+                  type="button"
+                  className="view-button"
+                  onClick={addQuestion}
+                >
+                  <Plus size={17} aria-hidden="true" />
+                  <span>Add Another Question</span>
+                </button>
 
-              <div className="quiz-total-marks">
-                Total Questions: {questions.length}
-                {" | "}
-                Total Marks: {totalMarks}
+                <div className="quiz-total-marks">
+                  Total Questions: {questions.length}
+                  {" | "}
+                  Total Marks: {totalMarks}
+                </div>
               </div>
 
             </div>
@@ -822,8 +847,8 @@ const FacultyQuizzes = () => {
                 "Saving..."
               ) : (
                 <>
-                  <Save size={17} />
-                  Save Quiz as Draft
+                  <Save size={17} aria-hidden="true" />
+                  <span>Save Quiz as Draft</span>
                 </>
               )}
             </button>
@@ -838,8 +863,8 @@ const FacultyQuizzes = () => {
 
           <div className="section-title-row">
             <h2>
-              <ClipboardList size={21} />
-              My MCQ Tests
+              <ClipboardList size={21} aria-hidden="true" />
+              <span>My MCQ Tests</span>
             </h2>
 
             <button
@@ -848,7 +873,12 @@ const FacultyQuizzes = () => {
               onClick={loadData}
               disabled={loading}
             >
-              Refresh
+              <RefreshCw
+                size={15}
+                className={loading ? "working-icon-animation" : ""}
+                aria-hidden="true"
+              />
+              <span>{loading ? "Refreshing..." : "Refresh"}</span>
             </button>
           </div>
 
@@ -869,7 +899,20 @@ const FacultyQuizzes = () => {
             >
 
               <div>
-                <h3>{quiz.title}</h3>
+                <div className="quiz-card-title-row">
+                  <h3>{quiz.title}</h3>
+                  <span
+                    className={`status-badge ${
+                      quiz.status === "published"
+                        ? "reviewed"
+                        : quiz.status === "closed"
+                          ? "danger-badge"
+                          : "pending"
+                    }`}
+                  >
+                    {quiz.status}
+                  </span>
+                </div>
 
                 <p>
                   Subject: {quiz.subjectId?.name || "N/A"}
@@ -878,24 +921,13 @@ const FacultyQuizzes = () => {
                 <small>
                   Duration: {quiz.durationMinutes} minutes
                   {" | "}
-                  Assigned Students: {quiz.assignedStudents?.length || 0}
+                  Questions: {quiz.questionCount ?? "?"}
                   {" | "}
-                  Status: {quiz.status}
+                  Assigned Students: {quiz.assignedStudents?.length || 0}
                 </small>
               </div>
 
-              <div className="practical-actions">
-
-                <span
-                  className={`status-badge ${
-                    quiz.status === "published"
-                      ? "reviewed"
-                      : "pending"
-                  }`}
-                >
-                  {quiz.status}
-                </span>
-
+              <div className="practical-actions quiz-test-actions">
                 {/* VIEW RESULTS */}
                 <button
                   type="button"
@@ -903,8 +935,8 @@ const FacultyQuizzes = () => {
                   onClick={() => viewResults(quiz)}
                   disabled={resultsLoading}
                 >
-                  <Eye size={15} />
-                  View Results
+                  <Eye size={15} aria-hidden="true" />
+                  <span>View Results</span>
                 </button>
 
                 {quiz.status === "draft" && (
@@ -915,8 +947,8 @@ const FacultyQuizzes = () => {
                       updateStatus(quiz._id, "published")
                     }
                   >
-                    <Send size={15} />
-                    Publish Test
+                    <Send size={15} aria-hidden="true" />
+                    <span>Publish Test</span>
                   </button>
                 )}
 
@@ -928,7 +960,8 @@ const FacultyQuizzes = () => {
                       updateStatus(quiz._id, "closed")
                     }
                   >
-                    Close Test
+                    <X size={15} aria-hidden="true" />
+                    <span>Close Test</span>
                   </button>
                 )}
 
@@ -1114,7 +1147,7 @@ const FacultyQuizzes = () => {
               </>
             )}
 
-            <div className="section-title-row">
+            <div className="section-title-row quiz-results-footer">
               <small>
                 Result and time details are calculated by the server.
               </small>
@@ -1125,7 +1158,12 @@ const FacultyQuizzes = () => {
                 onClick={() => viewResults(selectedQuiz)}
                 disabled={resultsLoading}
               >
-                Refresh Results
+                <RefreshCw
+                  size={15}
+                  className={resultsLoading ? "working-icon-animation" : ""}
+                  aria-hidden="true"
+                />
+                <span>{resultsLoading ? "Refreshing..." : "Refresh Results"}</span>
               </button>
             </div>
 

@@ -1,5 +1,7 @@
+import fs from "node:fs/promises";
 import mongoose from "mongoose";
 import Practical from "../models/Practical.js";
+import Submission from "../models/Submission.js";
 import Subject from "../models/Subject.js";
 import User from "../models/User.js";
 import { createNotification } from "./notificationController.js";
@@ -47,13 +49,25 @@ export const createPractical = async (req, res) => {
     const assignedFaculty =
       req.user.role === "faculty" ? req.user._id : facultyId;
 
-    if (!assignedFaculty) {
+    if (!assignedFaculty || !mongoose.Types.ObjectId.isValid(assignedFaculty)) {
       return res.status(400).json({
-        message: "Faculty ID is required",
+        message: "Valid faculty ID is required",
       });
     }
 
-    const studentsToAssign = Array.isArray(assignedStudents) ? assignedStudents : [];
+    if (req.user.role === "admin") {
+      const facultyUser = await User.findOne({
+        _id: assignedFaculty,
+        role: "faculty",
+      });
+      if (!facultyUser) {
+        return res.status(400).json({ message: "Selected faculty was not found" });
+      }
+    }
+
+    const studentsToAssign = Array.isArray(assignedStudents)
+      ? [...new Set(assignedStudents.map(String))]
+      : [];
     if (studentsToAssign.some((studentId) => !mongoose.Types.ObjectId.isValid(studentId))) {
       return res.status(400).json({ message: "One or more student IDs are invalid" });
     }
@@ -200,23 +214,30 @@ export const updatePractical = async (req, res) => {
       }
     }
 
+    let newlyAddedStudents = [];
     if (req.body.assignedStudents !== undefined) {
       if (!Array.isArray(req.body.assignedStudents)) {
         return res.status(400).json({ message: "Assigned students must be a list" });
       }
 
-      if (req.body.assignedStudents.some((studentId) => !mongoose.Types.ObjectId.isValid(studentId))) {
+      const uniqueStudentIds = [...new Set(req.body.assignedStudents.map(String))];
+
+      if (uniqueStudentIds.some((studentId) => !mongoose.Types.ObjectId.isValid(studentId))) {
         return res.status(400).json({ message: "One or more student IDs are invalid" });
       }
 
       const validStudentCount = await User.countDocuments({
-        _id: { $in: req.body.assignedStudents },
+        _id: { $in: uniqueStudentIds },
         role: "student",
       });
 
-      if (validStudentCount !== req.body.assignedStudents.length) {
+      if (validStudentCount !== uniqueStudentIds.length) {
         return res.status(400).json({ message: "One or more selected students were not found" });
       }
+
+      const previousIds = new Set((practical.assignedStudents || []).map(String));
+      newlyAddedStudents = uniqueStudentIds.filter((id) => !previousIds.has(id));
+      req.body.assignedStudents = uniqueStudentIds;
     }
 
     if (req.body.dueDate !== undefined && Number.isNaN(new Date(req.body.dueDate).getTime())) {
@@ -247,6 +268,21 @@ export const updatePractical = async (req, res) => {
 
     await practical.save();
 
+    if (newlyAddedStudents.length > 0) {
+      await Promise.allSettled(
+        newlyAddedStudents.map((studentId) =>
+          createNotification({
+            recipient: studentId,
+            sender: req.user._id,
+            title: "Practical Assigned",
+            message: `You have been assigned to practical "${practical.title}". Due date: ${practical.dueDate.toLocaleString()}`,
+            type: "practical",
+            link: "/student",
+          })
+        )
+      );
+    }
+
     res.status(200).json({
       message: "Practical updated successfully",
       practical,
@@ -262,6 +298,10 @@ export const updatePractical = async (req, res) => {
 // DELETE PRACTICAL
 export const deletePractical = async (req, res) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ message: "Invalid practical ID" });
+    }
+
     const practical = await Practical.findById(req.params.id);
 
     if (!practical) {
@@ -279,6 +319,15 @@ export const deletePractical = async (req, res) => {
       });
     }
 
+    const linkedSubmissions = await Submission.find({ practicalId: practical._id });
+    const filePathsToDelete = linkedSubmissions.flatMap((sub) => [
+      sub.pdfFile?.path,
+      sub.zipFile?.path,
+      ...(sub.imageFiles || []).map((img) => img?.path),
+    ]).filter(Boolean);
+
+    await Promise.allSettled(filePathsToDelete.map((p) => fs.unlink(p)));
+    await Submission.deleteMany({ practicalId: practical._id });
     await practical.deleteOne();
 
     res.status(200).json({

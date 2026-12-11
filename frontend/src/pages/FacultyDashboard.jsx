@@ -1,24 +1,49 @@
 import { useEffect, useState } from "react";
 import api from "../api/axios";
 import { useAuth } from "../context/AuthContext";
+import { useToast } from "../context/ToastContext";
 import DashboardHeader from "../components/DashboardHeader";
 import CreateStudentCard from "../components/CreateStudentCard";
 import AnimatedCounter from "../components/AnimatedCounter";
 import HeroBanner from "../components/HeroBanner";
 import AIStudyPromoCard from "../components/AIStudyPromoCard";
+import DashboardVisualShowcase from "../components/DashboardVisualShowcase";
+import QuickAttendancePanel from "../components/QuickAttendancePanel";
+import SyllabusManagerPanel from "../components/SyllabusManagerPanel";
+import ProfilePhotoCard from "../components/ProfilePhotoCard";
+import UserAvatar from "../components/UserAvatar";
+import PhotoPreviewModal from "../components/PhotoPreviewModal";
+import { MotionModal } from "../components/MotionPrimitives";
 import heroFacultyImg from "../assets/backgrounds/hero-faculty.webp";
 import {
   BadgeCheck,
   BarChart3,
+  BookOpen,
+  Building2,
+  Camera,
   CheckCircle2,
+  ClipboardCheck,
   ClipboardList,
   Clock3,
   Download,
+  Eye,
+  FilePlus2,
+  GraduationCap,
   LoaderCircle,
+  Mail,
+  Pencil,
+  RefreshCw,
+  Save,
+  Search,
+  Sparkles,
+  Trash2,
   TrendingUp,
   Trophy,
+  UserPlus,
   Users,
+  X,
 } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 
@@ -35,6 +60,7 @@ const initialForm = {
 
 const FacultyDashboard = () => {
   const { user, logout } = useAuth();
+  const toast = useToast();
   const navigate = useNavigate();
 
   // Dashboard Data
@@ -42,7 +68,17 @@ const FacultyDashboard = () => {
   const [practicals, setPracticals] = useState([]);
   const [students, setStudents] = useState([]);
   const [submissions, setSubmissions] = useState([]);
+  const [allPracticalSubmissions, setAllPracticalSubmissions] = useState([]);
   const [totalSubmissionsCount, setTotalSubmissionsCount] = useState(0);
+
+  // Filters & Permitted Detail Modals
+  const [studentSearch, setStudentSearch] = useState("");
+  const [studentDeptFilter, setStudentDeptFilter] = useState("");
+  const [selectedStudentDetail, setSelectedStudentDetail] = useState(null);
+  const [selectedSubjectDetail, setSelectedSubjectDetail] = useState(null);
+  const [authorizedStudentPhotos, setAuthorizedStudentPhotos] = useState([]);
+  const [authorizedPhotoSearch, setAuthorizedPhotoSearch] = useState("");
+  const [photoPreviewUser, setPhotoPreviewUser] = useState(null);
 
   // Faculty-owned MCQ analytics
   const [quizzes, setQuizzes] = useState([]);
@@ -84,33 +120,40 @@ const FacultyDashboard = () => {
       setAnalyticsLoading(true);
       setAnalyticsError("");
 
-      const [subjectRes, practicalRes, studentRes, quizRes] =
+      const [subjectRes, practicalRes, studentRes, quizRes, authorizedPhotoRes] =
         await Promise.all([
           api.get("/subjects"),
           api.get("/practicals"),
           api.get("/users/students"),
           api.get("/quizzes"),
+          api.get("/users/authorized-students/photos").catch(() => ({
+            data: { students: [] },
+          })),
         ]);
 
       const loadedPracticals = practicalRes.data.practicals || [];
       setSubjects(subjectRes.data.subjects || []);
       setPracticals(loadedPracticals);
       setStudents(studentRes.data.students || []);
+      setAuthorizedStudentPhotos(authorizedPhotoRes.data?.students || []);
 
-      // Load total student submission counts across faculty practicals
-      const submissionCountGroups = await Promise.all(
+      // Load all student submissions across faculty practicals for counts & recent activity
+      const submissionGroups = await Promise.all(
         loadedPracticals.map(async (practicalItem) => {
           try {
             const subRes = await api.get(`/submissions/practical/${practicalItem._id}`);
-            return (subRes.data.submissions || []).length;
+            return (subRes.data.submissions || []).map((sub) => ({
+              ...sub,
+              practicalTitle: practicalItem.title,
+            }));
           } catch {
-            return 0;
+            return [];
           }
         })
       );
-      setTotalSubmissionsCount(
-        submissionCountGroups.reduce((acc, count) => acc + count, 0)
-      );
+      const flattenedSubs = submissionGroups.flat();
+      setAllPracticalSubmissions(flattenedSubs);
+      setTotalSubmissionsCount(flattenedSubs.length);
 
       // /quizzes returns only the signed-in faculty member's quizzes.
       const ownQuizzes = quizRes.data.quizzes || [];
@@ -186,12 +229,13 @@ const FacultyDashboard = () => {
 
       await loadData();
 
-      setMessage("Practical created successfully!");
+      const okMsg = "Practical created successfully!";
+      setMessage(okMsg);
+      toast?.success(okMsg);
     } catch (err) {
-      setError(
-        err.response?.data?.message ||
-        "Failed to create practical"
-      );
+      const errMsg = err.response?.data?.message || "Failed to create practical";
+      setError(errMsg);
+      toast?.error(errMsg);
     } finally {
       setLoading(false);
     }
@@ -277,12 +321,13 @@ const FacultyDashboard = () => {
         setSubmissions(response.data.submissions || []);
       }
 
-      setMessage("Practical updated successfully!");
+      const okMsg = "Practical updated successfully!";
+      setMessage(okMsg);
+      toast?.success(okMsg);
     } catch (err) {
-      setError(
-        err.response?.data?.message ||
-        "Unable to update practical"
-      );
+      const errMsg = err.response?.data?.message || "Unable to update practical";
+      setError(errMsg);
+      toast?.error(errMsg);
     } finally {
       setEditSaving(false);
     }
@@ -309,12 +354,13 @@ const FacultyDashboard = () => {
 
       await loadData();
 
-      setMessage("Practical deleted successfully!");
+      const okMsg = "Practical deleted successfully!";
+      setMessage(okMsg);
+      toast?.success(okMsg);
     } catch (err) {
-      setError(
-        err.response?.data?.message ||
-        "Unable to delete practical"
-      );
+      const errMsg = err.response?.data?.message || "Unable to delete practical";
+      setError(errMsg);
+      toast?.error(errMsg);
     }
   };
 
@@ -334,10 +380,9 @@ const FacultyDashboard = () => {
 
       setSubmissions(response.data.submissions || []);
     } catch (err) {
-      setError(
-        err.response?.data?.message ||
-        "Unable to load submissions"
-      );
+      const errMsg = err.response?.data?.message || "Unable to load submissions";
+      setError(errMsg);
+      toast?.error(errMsg);
     } finally {
       setLoading(false);
     }
@@ -348,7 +393,9 @@ const FacultyDashboard = () => {
     const data = reviewData[submissionId];
 
     if (data?.marks === undefined || data.marks === "") {
-      setError("Please enter marks");
+      const msg = "Please enter marks";
+      setError(msg);
+      toast?.warning(msg);
       return;
     }
 
@@ -365,7 +412,9 @@ const FacultyDashboard = () => {
       marks < 0 ||
       marks > maxMarks
     ) {
-      setError(`Marks must be between 0 and ${maxMarks}`);
+      const msg = `Marks must be between 0 and ${maxMarks}`;
+      setError(msg);
+      toast?.warning(msg);
       return;
     }
 
@@ -388,14 +437,14 @@ const FacultyDashboard = () => {
 
       setSubmissions(response.data.submissions || []);
 
-      setMessage(
-        "✅ Marks and feedback submitted successfully!"
-      );
+      const okMsg = "Marks and feedback submitted successfully!";
+      setMessage(`✅ ${okMsg}`);
+      toast?.success(okMsg);
     } catch (err) {
-      setError(
-        err.response?.data?.message ||
-        "Failed to submit marks and feedback"
-      );
+      const errMsg =
+        err.response?.data?.message || "Failed to submit marks and feedback";
+      setError(errMsg);
+      toast?.error(errMsg);
     } finally {
       setReviewLoadingId("");
     }
@@ -738,6 +787,113 @@ const FacultyDashboard = () => {
     (item) => item._id === selectedPracticalId
   );
 
+  const approvedSubmissionsCount = allPracticalSubmissions.filter(
+    (sub) => String(sub.status || "").toLowerCase() === "reviewed"
+  ).length;
+  const pendingReviewsCount = Math.max(
+    0,
+    allPracticalSubmissions.length - approvedSubmissionsCount
+  );
+
+  const recentStudentActivities = [
+    ...allPracticalSubmissions.map((sub) => ({
+      id: `sub-${sub._id}`,
+      title: `${sub.studentId?.name || "Student"} · ${sub.practicalTitle || "Practical"}`,
+      detail: `Submission ${sub.status || "submitted"}`,
+      dotClass:
+        String(sub.status).toLowerCase() === "reviewed"
+          ? "is-teal"
+          : "is-amber",
+      date: sub.submittedAt || sub.createdAt,
+    })),
+    ...quizAttempts.map((attempt) => ({
+      id: `quiz-${attempt._id}`,
+      title: `${attempt.studentId?.name || "Student"} · ${attempt.quizTitle || "MCQ Test"}`,
+      detail: `MCQ Score: ${attempt.score ?? 0}/${attempt.totalMarks ?? 0} · ${attempt.subjectName || "N/A"}`,
+      dotClass: "is-indigo",
+      date: attempt.submittedAt || attempt.createdAt,
+    })),
+  ]
+    .sort((a, b) => new Date(b.date || 0).getTime() - new Date(a.date || 0).getTime())
+    .slice(0, 6);
+
+  const facultyDepartments = Array.from(
+    new Set(
+      [user?.department, ...subjects.map((sub) => sub.department)]
+        .map((d) => String(d || "").trim())
+        .filter(Boolean)
+    )
+  ).sort((a, b) => a.localeCompare(b));
+
+  const studentDepartments = Array.from(
+    new Set(
+      students
+        .map((st) => String(st.department || "").trim())
+        .filter(Boolean)
+    )
+  ).sort((a, b) => a.localeCompare(b));
+
+  const filteredStudents = students.filter((student) => {
+    const query = studentSearch.trim().toLowerCase();
+    const matchesSearch =
+      !query ||
+      String(student.name || "").toLowerCase().includes(query) ||
+      String(student.email || "").toLowerCase().includes(query) ||
+      String(student.enrollmentNumber || "").toLowerCase().includes(query) ||
+      String(student.department || "").toLowerCase().includes(query);
+    const matchesDept =
+      !studentDeptFilter ||
+      String(student.department || "").trim().toLowerCase() ===
+        studentDeptFilter.toLowerCase();
+    return matchesSearch && matchesDept;
+  });
+
+  const authorizedPhotoById = new Map(
+    authorizedStudentPhotos.map((student) => [
+      String(student._id),
+      student.profilePhoto || "",
+    ])
+  );
+
+  const filteredAuthorizedPhotoStudents = authorizedStudentPhotos.filter((student) => {
+    const query = authorizedPhotoSearch.trim().toLowerCase();
+    if (!query) return true;
+    return (
+      String(student.name || "").toLowerCase().includes(query) ||
+      String(student.enrollmentNumber || "").toLowerCase().includes(query) ||
+      String(student.department || "").toLowerCase().includes(query)
+    );
+  });
+
+  const openStudentDetail = async (student) => {
+    setSelectedStudentDetail({
+      student,
+      attendanceSummary: null,
+      attendanceLoading: true,
+    });
+
+    try {
+      const attRes = await api.get("/attendance", {
+        params: { studentId: student._id },
+      });
+      setSelectedStudentDetail((prev) =>
+        prev?.student?._id === student._id
+          ? {
+              ...prev,
+              attendanceSummary: attRes.data?.summary || null,
+              attendanceLoading: false,
+            }
+          : prev
+      );
+    } catch {
+      setSelectedStudentDetail((prev) =>
+        prev?.student?._id === student._id
+          ? { ...prev, attendanceLoading: false }
+          : prev
+      );
+    }
+  };
+
   return (
     <div className="dashboard-page">
 
@@ -783,32 +939,211 @@ const FacultyDashboard = () => {
 
         {/* DASHBOARD STATISTICS */}
         <div className="dashboard-stats">
-
           <div className="dashboard-card">
+            <div className="stat-card-header">
+              <p>Assigned Subjects</p>
+              <span className="stat-icon-badge" aria-hidden="true">
+                <BookOpen size={18} />
+              </span>
+            </div>
             <h3><AnimatedCounter value={subjects.length} /></h3>
-            <p>My Subjects</p>
           </div>
 
           <div className="dashboard-card">
+            <div className="stat-card-header">
+              <p>Total Practicals</p>
+              <span className="stat-icon-badge is-teal" aria-hidden="true">
+                <ClipboardList size={18} />
+              </span>
+            </div>
             <h3><AnimatedCounter value={practicals.length} /></h3>
-            <p>Assigned Practicals</p>
           </div>
 
           <div className="dashboard-card">
+            <div className="stat-card-header">
+              <p>Student Submissions</p>
+              <span className="stat-icon-badge" aria-hidden="true">
+                <Users size={18} />
+              </span>
+            </div>
             <h3><AnimatedCounter value={totalSubmissionsCount} /></h3>
-            <p>Student Submissions</p>
           </div>
 
           <div className="dashboard-card">
-            <h3><AnimatedCounter value={students.length} /></h3>
-            <p>Total Students</p>
+            <div className="stat-card-header">
+              <p>Pending Reviews</p>
+              <span className="stat-icon-badge is-amber" aria-hidden="true">
+                <Clock3 size={18} />
+              </span>
+            </div>
+            <h3><AnimatedCounter value={pendingReviewsCount} /></h3>
           </div>
 
+          <div className="dashboard-card">
+            <div className="stat-card-header">
+              <p>Approved Submissions</p>
+              <span className="stat-icon-badge is-green" aria-hidden="true">
+                <CheckCircle2 size={18} />
+              </span>
+            </div>
+            <h3><AnimatedCounter value={approvedSubmissionsCount} /></h3>
+          </div>
+
+          <div className="dashboard-card">
+            <div className="stat-card-header">
+              <p>Total Students</p>
+              <span className="stat-icon-badge is-teal" aria-hidden="true">
+                <BadgeCheck size={18} />
+              </span>
+            </div>
+            <h3><AnimatedCounter value={students.length} /></h3>
+          </div>
         </div>
+
+        {/* QUICK ACTIONS */}
+        <section className="dashboard-card" aria-label="Faculty Quick Actions">
+          <div className="section-title-row">
+            <h2>
+              <Sparkles size={20} className="section-title-icon" aria-hidden="true" />
+              <span>Quick Actions</span>
+            </h2>
+            <button
+              type="button"
+              className="view-button"
+              onClick={loadData}
+              disabled={analyticsLoading}
+            >
+              <RefreshCw
+                size={15}
+                className={analyticsLoading ? "working-icon-animation" : ""}
+                aria-hidden="true"
+              />
+              <span>{analyticsLoading ? "Refreshing..." : "Refresh Workspace"}</span>
+            </button>
+          </div>
+          <div className="quick-shortcuts-grid">
+            <a href="#quick-attendance" className="shortcut-pill-btn">
+              <ClipboardCheck size={15} aria-hidden="true" />
+              <span>Quick Attendance</span>
+            </a>
+            <a href="#syllabus-management" className="shortcut-pill-btn">
+              <BookOpen size={15} aria-hidden="true" />
+              <span>Syllabus Builder</span>
+            </a>
+            <a href="#reading-analytics" className="shortcut-pill-btn">
+              <BarChart3 size={15} aria-hidden="true" />
+              <span>Reading Analytics</span>
+            </a>
+            <a href="#my-profile-photo" className="shortcut-pill-btn">
+              <Camera size={15} aria-hidden="true" />
+              <span>My Photo</span>
+            </a>
+            <a href="#authorized-student-photos" className="shortcut-pill-btn">
+              <Users size={15} aria-hidden="true" />
+              <span>Class Photos ({authorizedStudentPhotos.length})</span>
+            </a>
+            <a href="#assigned-subjects" className="shortcut-pill-btn">
+              <BookOpen size={15} aria-hidden="true" />
+              <span>My Subjects ({subjects.length})</span>
+            </a>
+            <a href="#create-practical-section" className="shortcut-pill-btn">
+              <FilePlus2 size={15} aria-hidden="true" />
+              <span>Create Practical</span>
+            </a>
+            <a href="#create-student-section" className="shortcut-pill-btn">
+              <UserPlus size={15} aria-hidden="true" />
+              <span>Add Student</span>
+            </a>
+            <a href="#practical-assignments" className="shortcut-pill-btn">
+              <ClipboardList size={15} aria-hidden="true" />
+              <span>My Practicals ({practicals.length})</span>
+            </a>
+            <a href="#student-submissions" className="shortcut-pill-btn">
+              <Clock3 size={15} aria-hidden="true" />
+              <span>Pending Reviews ({pendingReviewsCount})</span>
+            </a>
+            <button
+              type="button"
+              className="shortcut-pill-btn"
+              onClick={() => navigate("/faculty/quizzes")}
+            >
+              <Trophy size={15} aria-hidden="true" />
+              <span>MCQ Tests ({quizzes.length})</span>
+            </button>
+            <button
+              type="button"
+              className="shortcut-pill-btn"
+              onClick={() => navigate("/faculty/assistant")}
+            >
+              <Sparkles size={15} aria-hidden="true" />
+              <span>AI Assistant</span>
+            </button>
+          </div>
+        </section>
+
+        {/* FACULTY PROFILE PHOTO */}
+        <section id="my-profile-photo" className="dashboard-card">
+          <ProfilePhotoCard
+            title="My Faculty Profile Photo"
+            subtitle="Upload, preview before saving, replace, or remove your faculty profile photo displayed across the header and profile."
+          />
+        </section>
+
+        {/* DEPARTMENT & ASSIGNED SUBJECTS (CLICK TO VIEW DETAILS) */}
+        <section id="assigned-subjects" className="dashboard-card">
+          <div className="section-title-row">
+            <div>
+              <h2 style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <BookOpen size={20} className="section-title-icon" aria-hidden="true" />
+                <span>Assigned Subjects &amp; Department Info ({subjects.length})</span>
+              </h2>
+              <small style={{ color: "var(--color-muted)" }}>
+                Department(s): {facultyDepartments.length ? facultyDepartments.join(", ") : "General"} · Click any subject to view practicals and attendance overview.
+              </small>
+            </div>
+          </div>
+
+          {subjects.length === 0 ? (
+            <p className="empty-state">
+              No subjects assigned yet. Contact Admin to assign subjects to your account.
+            </p>
+          ) : (
+            <div className="department-cards-grid">
+              {subjects.map((sub) => {
+                const subPracticals = practicals.filter(
+                  (p) => String(p.subjectId?._id || p.subjectId) === String(sub._id)
+                );
+                return (
+                  <button
+                    key={sub._id}
+                    type="button"
+                    className="department-card"
+                    onClick={() => setSelectedSubjectDetail(sub)}
+                  >
+                    <div className="department-card-head">
+                      <strong>
+                        {sub.name} ({sub.subjectCode})
+                      </strong>
+                      <Eye size={15} aria-hidden="true" />
+                    </div>
+                    <div className="department-card-stats">
+                      <span>{sub.department || "General"}</span>
+                      <span>Semester {sub.semester || 1}</span>
+                      <span>{subPracticals.length} Practical(s)</span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </section>
 
         <AIStudyPromoCard role="faculty" />
 
-        {/* LIVE HIGHLIGHTS: UPCOMING PRACTICALS & RECENT QUIZ SUBMISSIONS */}
+        {/* THREE EDUCATIONAL LAB VISUAL CARDS */}
+        <DashboardVisualShowcase />
+
+        {/* LIVE HIGHLIGHTS: ACTIVE DEADLINES & RECENT STUDENT ACTIVITIES */}
         <section className="highlights-grid" aria-label="Faculty Highlights">
           <div className="dashboard-card" style={{ marginBottom: 0 }}>
             <h3>Active Practical Deadlines</h3>
@@ -816,7 +1151,7 @@ const FacultyDashboard = () => {
               <p className="empty-state">No practical assignments created yet.</p>
             ) : (
               <div className="activity-timeline-list">
-                {practicals.slice(0, 4).map((item) => (
+                {practicals.slice(0, 5).map((item) => (
                   <div key={item._id} className="activity-timeline-item">
                     <span className="activity-dot is-teal" />
                     <div className="activity-body">
@@ -835,21 +1170,21 @@ const FacultyDashboard = () => {
           </div>
 
           <div className="dashboard-card" style={{ marginBottom: 0 }}>
-            <h3>Recent MCQ Attempts</h3>
-            {quizAttempts.length === 0 ? (
-              <p className="empty-state">No student quiz attempts recorded yet.</p>
+            <h3>Recent Student Activities</h3>
+            {recentStudentActivities.length === 0 ? (
+              <p className="empty-state">No student submission or MCQ activities yet.</p>
             ) : (
               <div className="activity-timeline-list">
-                {quizAttempts.slice(0, 4).map((attempt) => (
-                  <div key={attempt._id} className="activity-timeline-item">
-                    <span className="activity-dot" />
+                {recentStudentActivities.map((activity) => (
+                  <div key={activity.id} className="activity-timeline-item">
+                    <span className={`activity-dot ${activity.dotClass}`.trim()} />
                     <div className="activity-body">
-                      <strong>
-                        {attempt.studentId?.name || "Student"} · {attempt.quizTitle || "MCQ"}
-                      </strong>
+                      <strong>{activity.title}</strong>
                       <small>
-                        Score: {attempt.score ?? 0}/{attempt.totalMarks ?? 0} ·{" "}
-                        {attempt.subjectName || "N/A"}
+                        {activity.detail}
+                        {activity.date
+                          ? ` · ${new Date(activity.date).toLocaleDateString()}`
+                          : ""}
                       </small>
                     </div>
                   </div>
@@ -860,7 +1195,7 @@ const FacultyDashboard = () => {
         </section>
 
         {/* FACULTY MCQ ANALYTICS */}
-        <section className="dashboard-card" style={{ marginTop: "20px" }}>
+        <section id="mcq-analytics" className="dashboard-card" style={{ marginTop: "20px" }}>
           <div className="section-title-row" style={{ alignItems: "center", flexWrap: "wrap", gap: "12px" }}>
             <div>
               <h2 style={{ display: "flex", alignItems: "center", gap: "8px" }}>
@@ -877,6 +1212,11 @@ const FacultyDashboard = () => {
                 onClick={loadData}
                 disabled={analyticsLoading}
               >
+                <RefreshCw
+                  size={15}
+                  className={analyticsLoading ? "working-icon-animation" : ""}
+                  aria-hidden="true"
+                />
                 <span>{analyticsLoading ? "Refreshing..." : "Refresh Analytics"}</span>
               </button>
               <button
@@ -944,7 +1284,21 @@ const FacultyDashboard = () => {
                         <strong style={{ fontSize: "11px" }}>
                           <AnimatedCounter value={month.count} duration={0.65} />
                         </strong>
-                        <div data-gsap-bar="y" title={`${month.label}: ${month.count} completed attempts`} style={{ width: "100%", maxWidth: "34px", height: `${barHeight}px`, background: "#3978c5", borderRadius: "6px 6px 2px 2px" }} />
+                        <motion.div
+                          initial={{ scaleY: 0, opacity: 0.4 }}
+                          whileInView={{ scaleY: 1, opacity: 1 }}
+                          viewport={{ once: true, amount: "some" }}
+                          transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
+                          title={`${month.label}: ${month.count} completed attempts`}
+                          style={{
+                            width: "100%",
+                            maxWidth: "34px",
+                            height: `${barHeight}px`,
+                            background: "linear-gradient(180deg, #4f46e5, #0ea5e9)",
+                            borderRadius: "6px 6px 2px 2px",
+                            transformOrigin: "bottom",
+                          }}
+                        />
                         <small style={{ color: "var(--text-secondary, #64748b)" }}>{month.label}</small>
                       </div>
                     );
@@ -968,8 +1322,20 @@ const FacultyDashboard = () => {
                             <AnimatedCounter value={item.average} decimals={1} suffix="%" duration={0.7} />
                           </span>
                         </div>
-                        <div style={{ height: "9px", borderRadius: "10px", background: "#e2e8f0", overflow: "hidden" }}>
-                          <div data-gsap-bar="x" style={{ height: "100%", width: `${Math.min(100, Math.max(0, item.average))}%`, background: "#16a085", borderRadius: "10px" }} />
+                        <div style={{ height: "9px", borderRadius: "10px", background: "var(--color-border)", overflow: "hidden" }}>
+                          <motion.div
+                            initial={{ scaleX: 0 }}
+                            whileInView={{ scaleX: 1 }}
+                            viewport={{ once: true, amount: "some" }}
+                            transition={{ duration: 0.65, ease: [0.16, 1, 0.3, 1] }}
+                            style={{
+                              height: "100%",
+                              width: `${Math.min(100, Math.max(0, item.average))}%`,
+                              background: "linear-gradient(90deg, #14b8a6, #0ea5e9)",
+                              borderRadius: "10px",
+                              transformOrigin: "left",
+                            }}
+                          />
                         </div>
                         <small style={{ color: "var(--text-secondary, #64748b)" }}>{item.attempts} completed attempt(s)</small>
                       </div>
@@ -1043,9 +1409,12 @@ const FacultyDashboard = () => {
         {/* CREATE PRACTICAL AND CREATE STUDENT USER */}
         <div className="dashboard-grid">
           {/* CREATE PRACTICAL */}
-          <section className="dashboard-card">
+          <section id="create-practical-section" className="dashboard-card">
 
-            <h2>Create Practical</h2>
+            <h2 style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+              <FilePlus2 size={20} className="section-title-icon" aria-hidden="true" />
+              <span>Create Practical</span>
+            </h2>
 
           <form
             onSubmit={createPractical}
@@ -1186,7 +1555,17 @@ const FacultyDashboard = () => {
                 !students.length
               }
             >
-              {loading ? "Creating..." : "Create Practical"}
+              {loading ? (
+                <>
+                  <LoaderCircle size={16} className="working-icon-animation" aria-hidden="true" />
+                  <span>Creating...</span>
+                </>
+              ) : (
+                <>
+                  <FilePlus2 size={16} aria-hidden="true" />
+                  <span>Create Practical</span>
+                </>
+              )}
             </button>
 
           </form>
@@ -1195,6 +1574,7 @@ const FacultyDashboard = () => {
 
           {/* CREATE STUDENT USER */}
           <CreateStudentCard
+            id="create-student-section"
             title="Create Student User"
             subtitle="Create student login credentials so new students can sign in directly."
             onCreated={async () => {
@@ -1203,17 +1583,63 @@ const FacultyDashboard = () => {
           />
         </div>
 
+        {/* QUICK ATTENDANCE MODULE */}
+        <QuickAttendancePanel
+          subjects={subjects}
+          practicals={practicals}
+          students={students}
+        />
+
+        {/* SYLLABUS BUILDER & READING ANALYTICS */}
+        <SyllabusManagerPanel
+          role="faculty"
+          subjects={subjects}
+          students={students}
+        />
+
         {/* REGISTERED STUDENTS */}
         <section className="dashboard-card">
           <div className="section-title-row">
             <h2>
               <Users size={20} className="section-title-icon" aria-hidden="true" />
-              <span>Registered Students ({students.length})</span>
+              <span>Registered Students ({filteredStudents.length})</span>
             </h2>
+            <small style={{ color: "var(--color-muted)" }}>
+              Click any student row to inspect permitted academic &amp; lab details.
+            </small>
           </div>
 
-          {students.length === 0 ? (
-            <p className="empty-state">No students created yet. Use Create Student User above.</p>
+          <div className="filter-toolbar">
+            <div className="filter-search-wrap">
+              <Search size={15} className="filter-search-icon" aria-hidden="true" />
+              <input
+                type="search"
+                placeholder="Search student name, email, enrollment, or department..."
+                value={studentSearch}
+                onChange={(e) => setStudentSearch(e.target.value)}
+                aria-label="Filter registered students"
+              />
+            </div>
+            <select
+              value={studentDeptFilter}
+              onChange={(e) => setStudentDeptFilter(e.target.value)}
+              aria-label="Filter students by department"
+            >
+              <option value="">All Departments</option>
+              {studentDepartments.map((dept) => (
+                <option key={dept} value={dept}>
+                  {dept}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {filteredStudents.length === 0 ? (
+            <p className="empty-state">
+              {students.length === 0
+                ? "No students created yet. Use Create Student User above."
+                : "No students match your current filter."}
+            </p>
           ) : (
             <div className="table-scroll">
               <table>
@@ -1223,15 +1649,55 @@ const FacultyDashboard = () => {
                     <th style={{ minWidth: "190px" }}>Email</th>
                     <th style={{ minWidth: "130px" }}>Enrollment No.</th>
                     <th style={{ minWidth: "120px" }}>Department</th>
+                    <th style={{ minWidth: "95px" }}>Details</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {students.map((student) => (
-                    <tr key={student._id}>
-                      <td>{student.name}</td>
+                  {filteredStudents.map((student) => (
+                    <tr
+                      key={student._id}
+                      className="clickable-row"
+                      onClick={() => openStudentDetail(student)}
+                    >
+                      <td>
+                        <div className="table-user-cell">
+                          <UserAvatar
+                            src={authorizedPhotoById.get(String(student._id)) || ""}
+                            name={student.name}
+                            size={34}
+                            onClick={
+                              authorizedPhotoById.has(String(student._id))
+                                ? (e) => {
+                                    e.stopPropagation();
+                                    setPhotoPreviewUser({
+                                      ...student,
+                                      profilePhoto:
+                                        authorizedPhotoById.get(String(student._id)) || "",
+                                    });
+                                  }
+                                : undefined
+                            }
+                          />
+                          <strong>{student.name}</strong>
+                        </div>
+                      </td>
                       <td>{student.email}</td>
                       <td>{student.enrollmentNumber || "N/A"}</td>
                       <td>{student.department || "N/A"}</td>
+                      <td>
+                        <button
+                          type="button"
+                          className="view-button"
+                          style={{ minHeight: 32, padding: "5px 10px", fontSize: 12 }}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openStudentDetail(student);
+                          }}
+                        >
+                          <Eye size={13} aria-hidden="true" />
+                          <span>View</span>
+                        </button>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -1240,23 +1706,91 @@ const FacultyDashboard = () => {
           )}
         </section>
 
+        {/* AUTHORIZED CLASS STUDENT PHOTOS */}
+        <section id="authorized-student-photos" className="dashboard-card">
+          <div className="section-title-row">
+            <div>
+              <h2 style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <Camera size={20} className="section-title-icon" aria-hidden="true" />
+                <span>
+                  Authorized Class Student Photos ({filteredAuthorizedPhotoStudents.length})
+                </span>
+              </h2>
+              <small style={{ color: "var(--color-muted)" }}>
+                Scoped to students enrolled in your assigned subjects, practicals, quizzes, or lab attendance. Modifying student photos remains restricted to Admin.
+              </small>
+            </div>
+          </div>
+
+          <div className="filter-toolbar">
+            <div className="filter-search-wrap">
+              <Search size={15} className="filter-search-icon" aria-hidden="true" />
+              <input
+                type="search"
+                placeholder="Search class students by name, enrollment number, or department..."
+                value={authorizedPhotoSearch}
+                onChange={(e) => setAuthorizedPhotoSearch(e.target.value)}
+                aria-label="Filter authorized class student photos"
+              />
+            </div>
+          </div>
+
+          {filteredAuthorizedPhotoStudents.length === 0 ? (
+            <p className="empty-state">
+              {authorizedStudentPhotos.length === 0
+                ? "No students are linked to your assigned subjects, practicals, quizzes, or attendance yet."
+                : "No authorized class students match your search."}
+            </p>
+          ) : (
+            <div className="slwm-photo-gallery-grid">
+              {filteredAuthorizedPhotoStudents.map((st) => (
+                <div key={st._id} className="slwm-photo-user-tile">
+                  <div className="slwm-photo-user-head">
+                    <UserAvatar
+                      src={st.profilePhoto}
+                      name={st.name}
+                      size={56}
+                      onClick={() => setPhotoPreviewUser(st)}
+                    />
+                    <div className="slwm-photo-user-meta">
+                      <strong>{st.name}</strong>
+                      <small>{st.enrollmentNumber || "No Enrollment No."}</small>
+                      <small>{st.department || "General"}</small>
+                    </div>
+                  </div>
+                  <div className="slwm-photo-actions">
+                    <button
+                      type="button"
+                      className="view-button"
+                      onClick={() => setPhotoPreviewUser(st)}
+                    >
+                      <Eye size={14} aria-hidden="true" />
+                      <span>Preview Photo</span>
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
         {/* MY PRACTICALS */}
         <section id="practical-assignments" className="dashboard-card">
-
-          <h2>My Practicals</h2>
+          <div className="section-title-row">
+            <h2>
+              <BookOpen size={20} className="section-title-icon" aria-hidden="true" />
+              <span>My Practicals ({practicals.length})</span>
+            </h2>
+          </div>
 
           {practicals.map((item) => (
             <div
               className="practical-item"
               key={item._id}
             >
-
               <div className="practical-info">
-
                 <h3>{item.title}</h3>
-
                 <p>{item.description}</p>
-
                 <small>
                   Subject: {item.subjectId?.name || "N/A"}
                   {" | "}
@@ -1264,26 +1798,29 @@ const FacultyDashboard = () => {
                   {" | "}
                   Assigned Students:{" "}
                   {item.assignedStudents?.length || 0}
+                  {item.dueDate
+                    ? ` | Due: ${new Date(item.dueDate).toLocaleDateString()}`
+                    : ""}
                 </small>
-
               </div>
 
-              <div className="practical-actions">
+              <div className="practical-actions practical-card-actions">
+                <button
+                  type="button"
+                  className="view-button"
+                  onClick={() => viewSubmissions(item._id)}
+                >
+                  <Eye size={15} aria-hidden="true" />
+                  <span>View Submissions</span>
+                </button>
 
                 <button
                   type="button"
                   className="edit-button"
                   onClick={() => startEditPractical(item)}
                 >
-                  Edit
-                </button>
-
-                <button
-                  type="button"
-                  className="view-button"
-                  onClick={() => viewSubmissions(item._id)}
-                >
-                  View Submissions
+                  <Pencil size={15} aria-hidden="true" />
+                  <span>Edit</span>
                 </button>
 
                 <button
@@ -1291,18 +1828,16 @@ const FacultyDashboard = () => {
                   className="danger-button"
                   onClick={() => deletePractical(item._id)}
                 >
-                  Delete
+                  <Trash2 size={15} aria-hidden="true" />
+                  <span>Delete</span>
                 </button>
-
               </div>
-
             </div>
           ))}
 
           {!practicals.length && (
-            <p>No practicals created yet.</p>
+            <p className="empty-state">No practicals created yet.</p>
           )}
-
         </section>
 
         {/* STUDENT SUBMISSIONS */}
@@ -1376,9 +1911,21 @@ const FacultyDashboard = () => {
               {/* STUDENT DETAILS */}
               <div className="submission-details">
 
-                <h3>
-                  {item.studentId?.name || "Student"}
-                </h3>
+                <div className="table-user-cell" style={{ marginBottom: 6 }}>
+                  <UserAvatar
+                    src={item.studentId?.profilePhoto}
+                    name={item.studentId?.name}
+                    size={42}
+                    onClick={
+                      item.studentId
+                        ? () => setPhotoPreviewUser(item.studentId)
+                        : undefined
+                    }
+                  />
+                  <h3 style={{ margin: 0 }}>
+                    {item.studentId?.name || "Student"}
+                  </h3>
+                </div>
 
                 <p>
                   Email: {item.studentId?.email || "N/A"}
@@ -1635,83 +2182,89 @@ const FacultyDashboard = () => {
       </main>
 
       {/* IMAGE PREVIEW MODAL */}
-      {previewImageUrl && (
-        <div
-          className="image-preview-overlay"
-          onClick={closeImagePreview}
-        >
-          <div
-            className="image-preview-modal"
-            onClick={(e) => e.stopPropagation()}
+      <AnimatePresence>
+        {previewImageUrl && (
+          <motion.div
+            className="image-preview-overlay"
+            data-lenis-prevent
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            onClick={closeImagePreview}
           >
-
-            <div className="image-preview-header">
-              <h3>{previewImageName}</h3>
-
-              <button
-                type="button"
-                onClick={closeImagePreview}
-                aria-label="Close image preview"
-              >
-                ✕
-              </button>
-            </div>
-
-            <img
-              src={previewImageUrl}
-              alt={previewImageName}
-              className="image-preview-full"
-            />
-
-            <button
-              type="button"
-              className="download-button"
-              onClick={closeImagePreview}
+            <motion.div
+              className="image-preview-modal"
+              initial={{ opacity: 0, scale: 0.96, y: 10 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: 10 }}
+              transition={{ duration: 0.22 }}
+              onClick={(e) => e.stopPropagation()}
             >
-              Close Preview
-            </button>
+              <div className="image-preview-header">
+                <h3>{previewImageName}</h3>
 
-          </div>
-        </div>
-      )}
-
-      {/* EDIT PRACTICAL MODAL */}
-      {editingPracticalId && (
-        <div
-          className="admin-modal-backdrop"
-          onMouseDown={(e) => {
-            if (
-              e.target === e.currentTarget &&
-              !editSaving
-            ) {
-              cancelEditPractical();
-            }
-          }}
-        >
-          <div className="admin-modal practical-edit-modal">
-
-            <div className="admin-modal-header">
-              <div>
-                <h2>Edit Practical</h2>
-                <p>
-                  Update practical details and student assignments.
-                </p>
+                <button
+                  type="button"
+                  className="modal-close"
+                  onClick={closeImagePreview}
+                  aria-label="Close image preview"
+                >
+                  <X size={18} aria-hidden="true" />
+                </button>
               </div>
 
+              <img
+                src={previewImageUrl}
+                alt={previewImageName}
+                className="image-preview-full"
+              />
+
               <button
                 type="button"
-                className="modal-close"
-                onClick={cancelEditPractical}
-                disabled={editSaving}
+                className="download-button"
+                onClick={closeImagePreview}
               >
-                ×
+                <X size={16} aria-hidden="true" />
+                <span>Close Preview</span>
               </button>
-            </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
-            <form
-              onSubmit={updatePractical}
-              className="dashboard-form"
-            >
+      {/* EDIT PRACTICAL MODAL */}
+      <MotionModal
+        open={Boolean(editingPracticalId)}
+        onClose={() => {
+          if (!editSaving) cancelEditPractical();
+        }}
+        maxWidthClass="practical-edit-modal"
+        ariaLabel="Edit Practical"
+      >
+        <div className="admin-modal-header">
+          <div>
+            <h2>Edit Practical</h2>
+            <p>
+              Update practical details and student assignments.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            className="modal-close"
+            onClick={cancelEditPractical}
+            disabled={editSaving}
+            aria-label="Close edit practical modal"
+          >
+            <X size={18} aria-hidden="true" />
+          </button>
+        </div>
+
+        <form
+          onSubmit={updatePractical}
+          className="dashboard-form"
+        >
 
               <label>Practical Title</label>
 
@@ -1832,7 +2385,6 @@ const FacultyDashboard = () => {
               />
 
               <div className="admin-modal-actions">
-
                 <button
                   type="button"
                   className="cancel-button"
@@ -1847,18 +2399,274 @@ const FacultyDashboard = () => {
                   className="edit-button"
                   disabled={editSaving}
                 >
-                  {editSaving
-                    ? "Saving..."
-                    : "Save Changes"}
+                  {editSaving ? (
+                    <>
+                      <LoaderCircle size={15} className="working-icon-animation" aria-hidden="true" />
+                      <span>Saving...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Save size={15} aria-hidden="true" />
+                      <span>Save Changes</span>
+                    </>
+                  )}
                 </button>
+              </div>
+            </form>
+      </MotionModal>
 
+      {/* PERMITTED STUDENT DETAILS MODAL (FACULTY ACCESS) */}
+      <MotionModal
+        open={Boolean(selectedStudentDetail)}
+        onClose={() => setSelectedStudentDetail(null)}
+        maxWidthClass="practical-edit-modal"
+        ariaLabel="Student Academic Details"
+      >
+        {selectedStudentDetail?.student && (() => {
+          const st = selectedStudentDetail.student;
+          const stSubs = allPracticalSubmissions.filter(
+            (sub) => String(sub.studentId?._id || sub.studentId) === String(st._id)
+          );
+          const assignedCount = practicals.filter((p) =>
+            (p.assignedStudents || []).some(
+              (id) => String(id?._id || id) === String(st._id)
+            )
+          ).length;
+
+          return (
+            <div>
+              <div className="admin-modal-header">
+                <div className="table-user-cell">
+                  <UserAvatar
+                    src={authorizedPhotoById.get(String(st._id)) || ""}
+                    name={st.name}
+                    size={54}
+                    onClick={
+                      authorizedPhotoById.has(String(st._id))
+                        ? () =>
+                            setPhotoPreviewUser({
+                              ...st,
+                              profilePhoto:
+                                authorizedPhotoById.get(String(st._id)) || "",
+                            })
+                        : undefined
+                    }
+                  />
+                  <div>
+                    <h2>{st.name}</h2>
+                    <p>{st.email}</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="modal-close"
+                  onClick={() => setSelectedStudentDetail(null)}
+                  aria-label="Close student details"
+                >
+                  <X size={18} aria-hidden="true" />
+                </button>
               </div>
 
-            </form>
+              <div className="detail-grid">
+                <div className="detail-field-card">
+                  <small>
+                    <Mail size={13} aria-hidden="true" /> Email
+                  </small>
+                  <strong>{st.email || "N/A"}</strong>
+                </div>
+                <div className="detail-field-card">
+                  <small>
+                    <GraduationCap size={13} aria-hidden="true" /> Enrollment No.
+                  </small>
+                  <strong>{st.enrollmentNumber || "N/A"}</strong>
+                </div>
+                <div className="detail-field-card">
+                  <small>
+                    <Building2 size={13} aria-hidden="true" /> Department
+                  </small>
+                  <strong>{st.department || "Not assigned"}</strong>
+                </div>
+                <div className="detail-field-card">
+                  <small>
+                    <ClipboardList size={13} aria-hidden="true" /> Assigned Practicals
+                  </small>
+                  <strong>{assignedCount}</strong>
+                </div>
+              </div>
 
-          </div>
-        </div>
-      )}
+              {selectedStudentDetail.attendanceLoading ? (
+                <p style={{ marginTop: 14, color: "var(--color-muted)" }}>
+                  Loading lab attendance for your subjects...
+                </p>
+              ) : selectedStudentDetail.attendanceSummary ? (
+                <div className="quiz-review-summary-grid" style={{ marginTop: 14 }}>
+                  <div className="quiz-review-stat">
+                    <small>Attendance Sessions</small>
+                    <strong>{selectedStudentDetail.attendanceSummary.totalRecords}</strong>
+                  </div>
+                  <div className="quiz-review-stat">
+                    <small>Present</small>
+                    <strong style={{ color: "#10b981" }}>
+                      {selectedStudentDetail.attendanceSummary.presentCount}
+                    </strong>
+                  </div>
+                  <div className="quiz-review-stat">
+                    <small>Absent</small>
+                    <strong style={{ color: "#ef4444" }}>
+                      {selectedStudentDetail.attendanceSummary.absentCount}
+                    </strong>
+                  </div>
+                  <div className="quiz-review-stat">
+                    <small>Attendance %</small>
+                    <strong>
+                      {selectedStudentDetail.attendanceSummary.attendancePercentage}%
+                    </strong>
+                  </div>
+                </div>
+              ) : null}
+
+              <h3 style={{ marginTop: 16 }}>
+                Practical Submissions ({stSubs.length})
+              </h3>
+              {stSubs.length === 0 ? (
+                <p className="empty-state">
+                  No submissions from this student in your practicals yet.
+                </p>
+              ) : (
+                <div className="activity-timeline-list">
+                  {stSubs.map((sub) => (
+                    <div key={sub._id} className="activity-timeline-item">
+                      <span
+                        className={`activity-dot ${
+                          String(sub.status).toLowerCase() === "reviewed"
+                            ? "is-teal"
+                            : "is-amber"
+                        }`}
+                      />
+                      <div className="activity-body">
+                        <strong>{sub.practicalTitle || "Practical"}</strong>
+                        <small>
+                          Status: {sub.status || "submitted"}
+                          {sub.marks !== undefined && sub.marks !== null
+                            ? ` · Marks: ${sub.marks}`
+                            : ""}
+                          {sub.feedback ? ` · Feedback: ${sub.feedback}` : ""}
+                        </small>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="admin-modal-actions" style={{ marginTop: 18 }}>
+                <button
+                  type="button"
+                  className="cancel-button"
+                  onClick={() => setSelectedStudentDetail(null)}
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          );
+        })()}
+      </MotionModal>
+
+      {/* ASSIGNED SUBJECT DETAILS MODAL */}
+      <MotionModal
+        open={Boolean(selectedSubjectDetail)}
+        onClose={() => setSelectedSubjectDetail(null)}
+        maxWidthClass="practical-edit-modal"
+        ariaLabel="Assigned Subject Details"
+      >
+        {selectedSubjectDetail && (() => {
+          const linkedPracticals = practicals.filter(
+            (p) =>
+              String(p.subjectId?._id || p.subjectId) ===
+              String(selectedSubjectDetail._id)
+          );
+          return (
+            <div>
+              <div className="admin-modal-header">
+                <div>
+                  <h2>
+                    {selectedSubjectDetail.name} ({selectedSubjectDetail.subjectCode})
+                  </h2>
+                  <p>
+                    Department: {selectedSubjectDetail.department || "General"} · Semester{" "}
+                    {selectedSubjectDetail.semester || 1}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="modal-close"
+                  onClick={() => setSelectedSubjectDetail(null)}
+                  aria-label="Close subject details"
+                >
+                  <X size={18} aria-hidden="true" />
+                </button>
+              </div>
+
+              <div className="detail-grid">
+                <div className="detail-field-card">
+                  <small>Subject Code</small>
+                  <strong>{selectedSubjectDetail.subjectCode}</strong>
+                </div>
+                <div className="detail-field-card">
+                  <small>Department</small>
+                  <strong>{selectedSubjectDetail.department || "General"}</strong>
+                </div>
+                <div className="detail-field-card">
+                  <small>Semester</small>
+                  <strong>{selectedSubjectDetail.semester || 1}</strong>
+                </div>
+                <div className="detail-field-card">
+                  <small>Practicals Created</small>
+                  <strong>{linkedPracticals.length}</strong>
+                </div>
+              </div>
+
+              <h3 style={{ marginTop: 16 }}>
+                Practicals in {selectedSubjectDetail.subjectCode}
+              </h3>
+              {linkedPracticals.length === 0 ? (
+                <p className="empty-state">No practicals created under this subject yet.</p>
+              ) : (
+                <div className="activity-timeline-list">
+                  {linkedPracticals.map((p) => (
+                    <div key={p._id} className="activity-timeline-item">
+                      <span className="activity-dot is-teal" />
+                      <div className="activity-body">
+                        <strong>{p.title}</strong>
+                        <small>
+                          Max Marks: {p.maxMarks} · Assigned:{" "}
+                          {p.assignedStudents?.length || 0} student(s)
+                        </small>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="admin-modal-actions" style={{ marginTop: 18 }}>
+                <button
+                  type="button"
+                  className="cancel-button"
+                  onClick={() => setSelectedSubjectDetail(null)}
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          );
+        })()}
+      </MotionModal>
+
+      <PhotoPreviewModal
+        open={Boolean(photoPreviewUser)}
+        onClose={() => setPhotoPreviewUser(null)}
+        user={photoPreviewUser}
+      />
 
     </div>
   );

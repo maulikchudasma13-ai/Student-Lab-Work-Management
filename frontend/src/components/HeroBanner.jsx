@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Sparkles } from "lucide-react";
+import { motion } from "motion/react";
 
 const HeroBanner = ({
   image,
@@ -13,9 +14,12 @@ const HeroBanner = ({
   const [imgFailed, setImgFailed] = useState(false);
 
   return (
-    <section
-      className={`slwm-hero dashboard-card ${className}`.trim()}
+    <motion.section
+      className={`slwm-hero ${className}`.trim()}
       aria-label={title}
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
     >
       {image && !imgFailed && (
         <img
@@ -23,7 +27,6 @@ const HeroBanner = ({
           alt=""
           aria-hidden="true"
           className="slwm-hero-bg"
-          data-gsap-parallax="hero"
           onError={() => setImgFailed(true)}
         />
       )}
@@ -53,7 +56,7 @@ const HeroBanner = ({
           </div>
         )}
       </div>
-    </section>
+    </motion.section>
   );
 };
 

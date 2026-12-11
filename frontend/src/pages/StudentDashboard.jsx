@@ -1,39 +1,79 @@
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
+import { motion } from "motion/react";
 import api from "../api/axios";
 import { useAuth } from "../context/AuthContext";
+import { useToast } from "../context/ToastContext";
+import { generateMcqCertificate } from "../utils/generateMcqCertificate";
 import DashboardHeader from "../components/DashboardHeader";
 import AnimatedCounter from "../components/AnimatedCounter";
 import HeroBanner from "../components/HeroBanner";
 import AIStudyPromoCard from "../components/AIStudyPromoCard";
+import DashboardVisualShowcase from "../components/DashboardVisualShowcase";
+import { MotionModal } from "../components/MotionPrimitives";
+import QuizReviewBreakdown from "../components/QuizReviewBreakdown";
+import ProfilePhotoCard from "../components/ProfilePhotoCard";
+import UserAvatar from "../components/UserAvatar";
+import { formatHMS, formatReadableDuration } from "../utils/learningTime";
 import heroStudentImg from "../assets/backgrounds/hero-student.webp";
 import {
   Activity,
+  Award,
+  BarChart3,
+  Bell,
+  BookOpen,
+  Building2,
+  CalendarDays,
   CheckCircle2,
+  ClipboardList,
   Clock3,
-  LoaderCircle,
-  ImagePlus,
+  Download,
+  Eye,
   FileText,
-  Trophy,
+  GraduationCap,
+  ImagePlus,
+  LoaderCircle,
+  Mail,
+  Play,
+  RefreshCw,
+  Send,
+  Sparkles,
   Target,
   TrendingUp,
-  Download,
-  BarChart3,
+  Trophy,
+  User as UserIcon,
+  X,
 } from "lucide-react";
 
 import { useNavigate } from "react-router-dom";
 
 const StudentDashboard = () => {
   const { user, logout } = useAuth();
+  const toast = useToast();
   const navigate = useNavigate();
 
   // Dashboard Data
+  const [subjects, setSubjects] = useState([]);
   const [practicals, setPracticals] = useState([]);
   const [submissions, setSubmissions] = useState([]);
+  const [quizzes, setQuizzes] = useState([]);
+  const [notifications, setNotifications] = useState([]);
   const [quizAttempts, setQuizAttempts] = useState([]);
+  const [attendanceRecords, setAttendanceRecords] = useState([]);
+  const [attendanceSummary, setAttendanceSummary] = useState(null);
+  const [assignedSyllabi, setAssignedSyllabi] = useState([]);
+  const [learningAnalytics, setLearningAnalytics] = useState(null);
   const [quizHistoryError, setQuizHistoryError] = useState("");
+  const [refreshing, setRefreshing] = useState(false);
+
+  // Detail Modals (Personal Own Data Only)
+  const [selectedSubjectDetail, setSelectedSubjectDetail] = useState(null);
+  const [selectedPracticalDetail, setSelectedPracticalDetail] = useState(null);
+  const [selectedSubmissionDetail, setSelectedSubmissionDetail] = useState(null);
+  const [profileDetailOpen, setProfileDetailOpen] = useState(false);
+  const [reviewAttemptDetail, setReviewAttemptDetail] = useState(null);
 
   // Submission Form
   const [selectedPractical, setSelectedPractical] = useState("");
@@ -46,8 +86,9 @@ const StudentDashboard = () => {
   const [loading, setLoading] = useState(false);
 
   // Load Dashboard Data
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     try {
+      setRefreshing(true);
       const [practicalRes, submissionRes] = await Promise.all([
         api.get("/practicals"),
         api.get("/submissions/mine"),
@@ -56,31 +97,73 @@ const StudentDashboard = () => {
       setPracticals(practicalRes.data.practicals || []);
       setSubmissions(submissionRes.data.submissions || []);
 
-      // Students can access only their own completed MCQ history.
-      try {
-        const quizHistoryRes = await api.get("/quizzes/history");
-        setQuizAttempts(quizHistoryRes.data.attempts || []);
+      const [
+        subjectResult,
+        quizListResult,
+        historyResult,
+        notificationResult,
+        attendanceResult,
+        syllabiResult,
+        learningAnalyticsResult,
+      ] = await Promise.allSettled([
+        api.get("/subjects"),
+        api.get("/quizzes"),
+        api.get("/quizzes/history"),
+        api.get("/notifications?limit=5"),
+        api.get("/attendance/mine"),
+        api.get("/learning/syllabi"),
+        api.get("/learning/analytics/student"),
+      ]);
+
+      if (subjectResult.status === "fulfilled") {
+        setSubjects(subjectResult.value.data?.subjects || []);
+      }
+
+      if (quizListResult.status === "fulfilled") {
+        setQuizzes(quizListResult.value.data?.quizzes || []);
+      }
+
+      if (historyResult.status === "fulfilled") {
+        setQuizAttempts(historyResult.value.data?.attempts || []);
         setQuizHistoryError("");
-      } catch (quizError) {
+      } else {
         setQuizAttempts([]);
         setQuizHistoryError(
-          quizError.response?.data?.message ||
+          historyResult.reason?.response?.data?.message ||
             "Unable to load your MCQ analytics"
         );
       }
 
+      if (notificationResult.status === "fulfilled") {
+        setNotifications(notificationResult.value.data?.notifications || []);
+      }
+
+      if (attendanceResult.status === "fulfilled") {
+        setAttendanceRecords(attendanceResult.value.data?.records || []);
+        setAttendanceSummary(attendanceResult.value.data?.summary || null);
+      }
+
+      if (syllabiResult.status === "fulfilled") {
+        setAssignedSyllabi(syllabiResult.value.data?.syllabi || []);
+      }
+
+      if (learningAnalyticsResult.status === "fulfilled") {
+        setLearningAnalytics(learningAnalyticsResult.value.data?.analytics || null);
+      }
+
       setError("");
     } catch (err) {
-      setError(
-        err.response?.data?.message ||
-        "Unable to load dashboard"
-      );
+      const errMsg = err.response?.data?.message || "Unable to load dashboard";
+      setError(errMsg);
+      toast?.error(errMsg);
+    } finally {
+      setRefreshing(false);
     }
-  };
+  }, [toast]);
 
   useEffect(() => {
     loadData();
-  }, []);
+  }, [loadData]);
 
   // Handle PDF Selection
   const handlePdfChange = (e) => {
@@ -208,13 +291,11 @@ const StudentDashboard = () => {
     setLoading(true);
 
     try {
-      await api.post("/submissions", formData, {
-        headers: {
-          "Content-Type": "multipart/form-data",
-        },
-      });
+      await api.post("/submissions", formData);
 
-      setMessage("Practical submitted successfully!");
+      const okMsg = "Submission uploaded successfully!";
+      setMessage(okMsg);
+      toast?.success(okMsg);
 
       // Reset Form State
       setSelectedPractical("");
@@ -226,10 +307,9 @@ const StudentDashboard = () => {
       // Refresh Dashboard Data
       await loadData();
     } catch (err) {
-      setError(
-        err.response?.data?.message ||
-        "Submission failed"
-      );
+      const errMsg = err.response?.data?.message || "Submission failed";
+      setError(errMsg);
+      toast?.error(errMsg);
     } finally {
       setLoading(false);
     }
@@ -419,15 +499,53 @@ const StudentDashboard = () => {
     doc.save("My_MCQ_Analytics_Report.pdf");
   };
 
+  const submittedPracticalIds = new Set(
+    submissions
+      .map((item) => item.practicalId?._id || item.practicalId)
+      .filter(Boolean)
+      .map((id) => String(id))
+  );
+
   const completedPracticalCount = new Set(
     submissions
       .map((item) => item.practicalId?._id || item.practicalId || item._id)
       .filter(Boolean)
       .map((id) => String(id))
   ).size;
+
+  const pendingWorkPracticals = practicals.filter(
+    (item) => !submittedPracticalIds.has(String(item._id))
+  );
+
+  const pendingWorkCount = pendingWorkPracticals.length;
+
+  const reviewedSubmissionsCount = submissions.filter(
+    (item) => String(item.status || "").toLowerCase() === "reviewed"
+  ).length;
+
+  const availableMcqCount = quizzes.filter((quiz) => !quiz.hasAttempted).length;
+
   const practicalCompletionPercent = practicals.length
     ? Math.min(100, (completedPracticalCount / practicals.length) * 100)
     : 0;
+
+  const downloadCertificateFromDashboard = async (attempt) => {
+    try {
+      await generateMcqCertificate({
+        attemptId: attempt._id,
+        studentName: user?.name || "Student",
+        enrollmentNo: user?.enrollmentNumber || "N/A",
+        quizTitle: attempt.quizId?.title || "MCQ Assessment",
+        subjectName: attempt.quizId?.subjectId?.name || "N/A",
+        score: attempt.score,
+        totalMarks: attempt.totalMarks,
+        percentage: getAttemptPercentage(attempt).toFixed(2),
+        submittedAt: attempt.submittedAt,
+      });
+    } catch (certErr) {
+      setError(certErr?.message || "Unable to generate certificate right now.");
+    }
+  };
 
   return (
     <div className="dashboard-page">
@@ -452,6 +570,19 @@ const StudentDashboard = () => {
               <button
                 type="button"
                 className="hero-primary-btn"
+                onClick={() =>
+                  navigate(
+                    assignedSyllabi[0]?._id
+                      ? `/student/learning/${assignedSyllabi[0]._id}`
+                      : "/student/learning"
+                  )
+                }
+              >
+                Start Learning
+              </button>
+              <button
+                type="button"
+                className="hero-ghost-btn"
                 onClick={() => navigate("/student/assistant")}
               >
                 Ask AI Study Assistant
@@ -466,7 +597,8 @@ const StudentDashboard = () => {
             </div>
           }
           metrics={[
-            { label: "Assigned", value: practicals.length },
+            { label: "Subjects", value: subjects.length },
+            { label: "Pending", value: pendingWorkCount },
             { label: "Completed", value: completedPracticalCount },
             { label: "MCQs Done", value: completedQuizAttempts.length },
           ]}
@@ -474,20 +606,44 @@ const StudentDashboard = () => {
 
         {/* DASHBOARD STATISTICS */}
         <div className="dashboard-stats">
+          <div className="dashboard-card">
+            <div className="stat-card-header">
+              <p>Enrolled Subjects</p>
+              <span className="stat-icon-badge" aria-hidden="true">
+                <BookOpen size={18} />
+              </span>
+            </div>
+            <h3><AnimatedCounter value={subjects.length} /></h3>
+          </div>
 
           <div className="dashboard-card">
+            <div className="stat-card-header">
+              <p>Available Practicals</p>
+              <span className="stat-icon-badge is-teal" aria-hidden="true">
+                <ClipboardList size={18} />
+              </span>
+            </div>
             <h3><AnimatedCounter value={practicals.length} /></h3>
-            <p>Assigned Practicals</p>
           </div>
 
           <div className="dashboard-card">
-            <h3><AnimatedCounter value={submissions.length} /></h3>
-            <p>My Submissions</p>
+            <div className="stat-card-header">
+              <p>Pending Work</p>
+              <span className="stat-icon-badge is-amber" aria-hidden="true">
+                <Clock3 size={18} />
+              </span>
+            </div>
+            <h3><AnimatedCounter value={pendingWorkCount} /></h3>
           </div>
 
           <div className="dashboard-card">
+            <div className="stat-card-header">
+              <p>Completed Work</p>
+              <span className="stat-icon-badge is-green" aria-hidden="true">
+                <CheckCircle2 size={18} />
+              </span>
+            </div>
             <h3><AnimatedCounter value={completedPracticalCount} /></h3>
-            <p>Completed Practicals</p>
             <div style={{ marginTop: 10 }}>
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, marginBottom: 5 }}>
                 <span>Completion Progress</span>
@@ -501,38 +657,604 @@ const StudentDashboard = () => {
                 aria-valuemin={0}
                 aria-valuemax={100}
                 aria-valuenow={Math.round(practicalCompletionPercent)}
-                style={{ height: 8, background: "var(--border-color, #e2e8f0)", borderRadius: 20, overflow: "hidden" }}
+                style={{ height: 8, background: "var(--color-border)", borderRadius: 20, overflow: "hidden" }}
               >
-                <div
-                  data-gsap-bar="x"
+                <motion.div
+                  initial={{ scaleX: 0 }}
+                  whileInView={{ scaleX: 1 }}
+                  viewport={{ once: true, amount: "some" }}
+                  transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
                   style={{
                     width: `${practicalCompletionPercent}%`,
                     height: "100%",
-                    background: "linear-gradient(90deg, #2563eb, #16a34a)",
+                    background: "linear-gradient(90deg, #4f46e5, #14b8a6)",
                     borderRadius: 20,
+                    transformOrigin: "left",
                   }}
                 />
               </div>
             </div>
           </div>
 
+          <div className="dashboard-card">
+            <div className="stat-card-header">
+              <p>My Submissions</p>
+              <span className="stat-icon-badge is-teal" aria-hidden="true">
+                <FileText size={18} />
+              </span>
+            </div>
+            <h3><AnimatedCounter value={submissions.length} /></h3>
+            <small>{reviewedSubmissionsCount} reviewed</small>
+          </div>
+
+          <div className="dashboard-card">
+            <div className="stat-card-header">
+              <p>Quiz Performance</p>
+              <span className="stat-icon-badge" aria-hidden="true">
+                <Trophy size={18} />
+              </span>
+            </div>
+            <h3><AnimatedCounter value={averagePercentage} decimals={1} suffix="%" /></h3>
+            <small>{completedQuizAttempts.length} MCQ(s) completed</small>
+          </div>
         </div>
+
+        {/* QUICK ACTIONS */}
+        <section className="dashboard-card" aria-label="Student Quick Actions">
+          <div className="section-title-row">
+            <h2>
+              <Sparkles size={20} className="section-title-icon" aria-hidden="true" />
+              <span>Quick Actions</span>
+            </h2>
+            <button
+              type="button"
+              className="view-button"
+              onClick={loadData}
+              disabled={refreshing}
+            >
+              <RefreshCw
+                size={15}
+                className={refreshing ? "working-icon-animation" : ""}
+                aria-hidden="true"
+              />
+              <span>{refreshing ? "Refreshing..." : "Refresh Dashboard"}</span>
+            </button>
+          </div>
+          <div className="quick-shortcuts-grid">
+            <a href="#assigned-syllabi" className="shortcut-pill-btn">
+              <BookOpen size={15} aria-hidden="true" />
+              <span>Start Learning ({assignedSyllabi.length})</span>
+            </a>
+            <a href="#student-reading-analytics" className="shortcut-pill-btn">
+              <Clock3 size={15} aria-hidden="true" />
+              <span>
+                Reading Time ({learningAnalytics?.totalLearningFormatted || "00:00:00"})
+              </span>
+            </a>
+            <a href="#submit-practical" className="shortcut-pill-btn">
+              <Send size={15} aria-hidden="true" />
+              <span>Submit Practical</span>
+            </a>
+            <a href="#available-practicals" className="shortcut-pill-btn">
+              <ClipboardList size={15} aria-hidden="true" />
+              <span>Available Practicals ({practicals.length})</span>
+            </a>
+            <a href="#my-attendance" className="shortcut-pill-btn">
+              <CalendarDays size={15} aria-hidden="true" />
+              <span>
+                My Attendance ({attendanceSummary ? `${attendanceSummary.attendancePercentage}%` : "0%"})
+              </span>
+            </a>
+            <a href="#submission-status" className="shortcut-pill-btn">
+              <Activity size={15} aria-hidden="true" />
+              <span>Submission Status ({submissions.length})</span>
+            </a>
+            <button
+              type="button"
+              className="shortcut-pill-btn"
+              onClick={() => navigate("/student/quizzes")}
+            >
+              <Trophy size={15} aria-hidden="true" />
+              <span>MCQ Tests ({availableMcqCount} open)</span>
+            </button>
+            <a href="#earned-certificates" className="shortcut-pill-btn">
+              <Award size={15} aria-hidden="true" />
+              <span>Certificates ({completedQuizAttempts.length})</span>
+            </a>
+            <button
+              type="button"
+              className="shortcut-pill-btn"
+              onClick={() => setProfileDetailOpen(true)}
+            >
+              <UserIcon size={15} aria-hidden="true" />
+              <span>My Profile Info</span>
+            </button>
+            <button
+              type="button"
+              className="shortcut-pill-btn"
+              onClick={() => navigate("/student/assistant")}
+            >
+              <Sparkles size={15} aria-hidden="true" />
+              <span>AI Assistant</span>
+            </button>
+          </div>
+        </section>
+
+        {/* STUDENT PERSONAL PROFILE, PHOTO & DEPARTMENT SNAPSHOT (CLICK TO INSPECT) */}
+        <section className="dashboard-card" aria-label="Student Profile and Photo Management">
+          <div className="department-info-banner" style={{ marginBottom: 16 }}>
+            <div className="department-info-title">
+              <UserAvatar
+                src={user?.profilePhoto}
+                name={user?.name || "Student"}
+                size={48}
+                onClick={() => setProfileDetailOpen(true)}
+              />
+              <div>
+                <strong>
+                  {user?.name || "Student"} · Department: {user?.department || "General"}
+                </strong>
+                <small>
+                  {user?.email || ""}
+                  {user?.enrollmentNumber ? ` · Enrollment: ${user.enrollmentNumber}` : ""}
+                </small>
+              </div>
+            </div>
+
+            <div className="department-info-metrics">
+              <span>
+                <BookOpen size={14} aria-hidden="true" />
+                {subjects.length} Subject(s)
+              </span>
+              <span>
+                <CalendarDays size={14} aria-hidden="true" />
+                {attendanceSummary?.attendancePercentage ?? 0}% Attendance
+              </span>
+              <button
+                type="button"
+                className="view-button"
+                style={{ minHeight: 32, padding: "5px 12px", fontSize: 12 }}
+                onClick={() => setProfileDetailOpen(true)}
+              >
+                <Eye size={13} aria-hidden="true" />
+                <span>View My Info</span>
+              </button>
+              <button
+                type="button"
+                className="edit-button"
+                style={{ minHeight: 32, padding: "5px 12px", fontSize: 12 }}
+                onClick={() => navigate("/profile")}
+              >
+                <span>Edit Profile</span>
+              </button>
+            </div>
+          </div>
+
+          <ProfilePhotoCard
+            title="My Student Profile Photo"
+            subtitle="Upload, preview before saving, replace, or delete your own profile photo (JPG, JPEG, PNG, WEBP · max 2 MB)."
+          />
+        </section>
+
+        {/* ASSIGNED SYLLABI & START LEARNING */}
+        <section id="assigned-syllabi" className="dashboard-card">
+          <div className="section-title-row">
+            <div>
+              <h2 style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <BookOpen size={20} className="section-title-icon" aria-hidden="true" />
+                <span>Assigned Course Syllabi ({assignedSyllabi.length})</span>
+              </h2>
+              <small style={{ color: "var(--color-muted)" }}>
+                Open sequential learning modules, read PDF materials with active time tracking, and resume from your last viewed page.
+              </small>
+            </div>
+            <span className="submission-section-badge">
+              {assignedSyllabi.length} Assigned
+            </span>
+          </div>
+
+          {assignedSyllabi.length === 0 ? (
+            <p className="empty-state">
+              No syllabus has been assigned to your account yet. Check back once your faculty publishes course modules.
+            </p>
+          ) : (
+            <div className="slwm-syllabus-grid">
+              {assignedSyllabi.map((syl) => {
+                const totalMods = syl.summary?.totalModules || 0;
+                const doneMods = syl.summary?.completedModules || 0;
+                const pct =
+                  totalMods > 0 ? Math.round((doneMods / totalMods) * 100) : 0;
+                const hasStarted = Boolean(syl.summary?.hasStarted);
+                const allCompleted = Boolean(syl.summary?.allCompleted);
+                const ctaLabel = hasStarted
+                  ? allCompleted
+                    ? "Continue / Review"
+                    : "Continue Learning"
+                  : "Start Learning";
+
+                return (
+                  <div key={syl._id} className="slwm-syllabus-card">
+                    <div className="slwm-syllabus-card-head">
+                      <span className="slwm-role-chip">
+                        {syl.subjectId?.subjectCode || "COURSE"}
+                      </span>
+                      <span className="status-badge reviewed">{pct}% Completed</span>
+                    </div>
+
+                    <h3 style={{ margin: "6px 0 4px" }}>{syl.title}</h3>
+                    <small style={{ color: "var(--color-muted)", display: "block" }}>
+                      {syl.subjectId?.name || "Subject"}
+                      {syl.facultyId?.name ? ` · Faculty: ${syl.facultyId.name}` : ""}
+                    </small>
+                    {syl.description && (
+                      <p className="slwm-syllabus-desc">{syl.description}</p>
+                    )}
+
+                    <div className="slwm-syllabus-metrics">
+                      <span>
+                        Modules: <strong>{doneMods}/{totalMods}</strong>
+                      </span>
+                      <span>
+                        Reading: <strong>{syl.summary?.totalActiveReadingFormatted || "00:00:00"}</strong>
+                      </span>
+                    </div>
+
+                    <div
+                      className="slwm-upload-progress-track"
+                      role="progressbar"
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={pct}
+                      aria-label={`${syl.title} completion progress`}
+                    >
+                      <div
+                        className="slwm-upload-progress-fill"
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+
+                    <div className="slwm-syllabus-card-actions">
+                      <button
+                        type="button"
+                        className={hasStarted ? "view-button" : "edit-button"}
+                        onClick={() => navigate(`/student/learning/${syl._id}`)}
+                      >
+                        <Play size={14} aria-hidden="true" />
+                        <span>{ctaLabel}</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        {/* STUDENT READING ANALYTICS */}
+        <section id="student-reading-analytics" className="dashboard-card">
+          <div className="section-title-row">
+            <div>
+              <h2 style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <Clock3 size={20} className="section-title-icon" aria-hidden="true" />
+                <span>My Learning &amp; PDF Reading Analytics</span>
+              </h2>
+              <small style={{ color: "var(--color-muted)" }}>
+                Verified active learning time calculated strictly from active reading sessions.
+              </small>
+            </div>
+            {learningAnalytics?.currentModule && (
+              <button
+                type="button"
+                className="view-button"
+                onClick={() =>
+                  navigate(`/student/learning/${learningAnalytics.currentModule.syllabusId}`)
+                }
+              >
+                <Play size={14} aria-hidden="true" />
+                <span>Resume: {learningAnalytics.currentModule.moduleTitle}</span>
+              </button>
+            )}
+          </div>
+
+          <div className="quiz-review-summary-grid" style={{ marginBottom: 16 }}>
+            <div className="quiz-review-stat">
+              <small>Total Learning Time</small>
+              <strong>{learningAnalytics?.totalLearningFormatted || "00:00:00"}</strong>
+            </div>
+            <div className="quiz-review-stat">
+              <small>Total PDF Reading Time</small>
+              <strong>{learningAnalytics?.totalPdfReadingFormatted || "00:00:00"}</strong>
+            </div>
+            <div className="quiz-review-stat">
+              <small>Modules Started</small>
+              <strong>{learningAnalytics?.totalModulesStarted ?? 0}</strong>
+            </div>
+            <div className="quiz-review-stat">
+              <small>Modules Completed</small>
+              <strong style={{ color: "#10b981" }}>
+                {learningAnalytics?.totalModulesCompleted ?? 0}
+              </strong>
+            </div>
+            <div className="quiz-review-stat">
+              <small>Total PDFs Opened</small>
+              <strong>{learningAnalytics?.totalPdfsOpened ?? 0}</strong>
+            </div>
+            <div className="quiz-review-stat">
+              <small>Current Module</small>
+              <strong style={{ fontSize: 13 }}>
+                {learningAnalytics?.currentModule?.moduleTitle || "None active"}
+              </strong>
+            </div>
+            <div className="quiz-review-stat">
+              <small>Last Reading Activity</small>
+              <strong style={{ fontSize: 12.5 }}>
+                {learningAnalytics?.lastReadingAt
+                  ? new Date(learningAnalytics.lastReadingAt).toLocaleString()
+                  : "Not recorded yet"}
+              </strong>
+            </div>
+          </div>
+
+          <h3 style={{ margin: "8px 0 10px" }}>Reading Progress per Subject</h3>
+          {(learningAnalytics?.subjectProgress || []).length === 0 ? (
+            <p className="empty-state">
+              No subject reading analytics yet. Open any assigned syllabus to begin reading.
+            </p>
+          ) : (
+            <div className="table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th style={{ minWidth: 165 }}>Subject</th>
+                    <th style={{ minWidth: 185 }}>Syllabus</th>
+                    <th style={{ minWidth: 110 }}>Modules</th>
+                    <th style={{ minWidth: 125 }}>Active Reading</th>
+                    <th style={{ minWidth: 155 }}>Last Read</th>
+                    <th style={{ minWidth: 135 }}>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {learningAnalytics.subjectProgress.map((sp) => (
+                    <tr key={sp.syllabusId}>
+                      <td>
+                        <strong>{sp.subjectName}</strong>{" "}
+                        {sp.subjectCode ? `(${sp.subjectCode})` : ""}
+                      </td>
+                      <td>{sp.syllabusTitle}</td>
+                      <td>
+                        {sp.completedModules} / {sp.totalModules} ({sp.progressPercentage}%)
+                      </td>
+                      <td>
+                        <strong>{sp.activeReadingFormatted || formatHMS(sp.activeReadingSeconds)}</strong>{" "}
+                        <small style={{ color: "var(--color-muted)" }}>
+                          ({formatReadableDuration(sp.activeReadingSeconds)})
+                        </small>
+                      </td>
+                      <td>
+                        {sp.lastReadingAt
+                          ? new Date(sp.lastReadingAt).toLocaleString()
+                          : "—"}
+                      </td>
+                      <td>
+                        <button
+                          type="button"
+                          className="view-button"
+                          style={{ minHeight: 32, padding: "5px 10px", fontSize: 12 }}
+                          onClick={() => navigate(`/student/learning/${sp.syllabusId}`)}
+                        >
+                          <Play size={13} aria-hidden="true" />
+                          <span>{sp.startedModules > 0 ? "Continue" : "Start"}</span>
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
 
         <AIStudyPromoCard role="student" />
 
-        {/* LIVE STUDENT HIGHLIGHTS */}
-        <section className="highlights-grid" aria-label="Upcoming Assignments and Recent Activity">
+        {/* THREE EDUCATIONAL LAB VISUAL CARDS */}
+        <DashboardVisualShowcase />
+
+        {/* MY ATTENDANCE SUMMARY & RECORDS */}
+        <section id="my-attendance" className="dashboard-card">
+          <div className="section-title-row">
+            <div>
+              <h2 style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <CalendarDays size={20} className="section-title-icon" aria-hidden="true" />
+                <span>My Attendance Overview</span>
+              </h2>
+              <small style={{ color: "var(--color-muted)" }}>
+                Verified subject and lab attendance recorded by your faculty.
+              </small>
+            </div>
+            <span className="submission-section-badge">
+              {attendanceSummary ? `${attendanceSummary.attendancePercentage}% Overall` : "0% Overall"}
+            </span>
+          </div>
+
+          <div className="quiz-review-summary-grid">
+            <div className="quiz-review-stat">
+              <small>Total Sessions</small>
+              <strong>{attendanceSummary?.totalRecords ?? 0}</strong>
+            </div>
+            <div className="quiz-review-stat">
+              <small>Present</small>
+              <strong style={{ color: "#10b981" }}>{attendanceSummary?.presentCount ?? 0}</strong>
+            </div>
+            <div className="quiz-review-stat">
+              <small>Absent</small>
+              <strong style={{ color: "#ef4444" }}>{attendanceSummary?.absentCount ?? 0}</strong>
+            </div>
+            <div className="quiz-review-stat">
+              <small>Late</small>
+              <strong style={{ color: "#f59e0b" }}>{attendanceSummary?.lateCount ?? 0}</strong>
+            </div>
+            <div className="quiz-review-stat">
+              <small>Attendance %</small>
+              <strong>{attendanceSummary?.attendancePercentage ?? 0}%</strong>
+            </div>
+          </div>
+
+          {attendanceRecords.length === 0 ? (
+            <p className="empty-state">No attendance records marked for you yet.</p>
+          ) : (
+            <div className="table-scroll" style={{ marginTop: 12 }}>
+              <table>
+                <thead>
+                  <tr>
+                    <th style={{ minWidth: 105 }}>Date</th>
+                    <th style={{ minWidth: 165 }}>Subject</th>
+                    <th style={{ minWidth: 150 }}>Session / Practical</th>
+                    <th style={{ minWidth: 100 }}>Status</th>
+                    <th style={{ minWidth: 130 }}>Remarks</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {attendanceRecords.slice(0, 12).map((rec) => (
+                    <tr key={rec._id}>
+                      <td>{rec.date}</td>
+                      <td>
+                        {rec.subjectId?.name || "Subject"}{" "}
+                        {rec.subjectId?.subjectCode ? `(${rec.subjectId.subjectCode})` : ""}
+                      </td>
+                      <td>{rec.practicalId?.title || "Regular Class"}</td>
+                      <td>
+                        <span
+                          className={`status-badge ${
+                            rec.status === "present"
+                              ? "reviewed"
+                              : rec.status === "absent"
+                                ? "danger-badge"
+                                : "pending"
+                          }`}
+                        >
+                          {rec.status}
+                        </span>
+                      </td>
+                      <td>{rec.remarks || "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+
+        {/* ENROLLED SUBJECTS & RECENT NOTIFICATIONS */}
+        <section className="highlights-grid" aria-label="Enrolled Subjects and Recent Notifications">
           <div className="dashboard-card" style={{ marginBottom: 0 }}>
-            <h3>Upcoming Practical Assignments</h3>
-            {practicals.length === 0 ? (
-              <p className="empty-state">No practical assignments pending right now.</p>
+            <h3 style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <BookOpen size={18} aria-hidden="true" />
+              <span>Enrolled Subjects ({subjects.length})</span>
+            </h3>
+            {subjects.length === 0 ? (
+              <p className="empty-state">No department subjects assigned yet.</p>
             ) : (
               <div className="activity-timeline-list">
-                {practicals.slice(0, 4).map((item) => (
-                  <div key={item._id} className="activity-timeline-item">
-                    <span className="activity-dot" />
+                {subjects.slice(0, 6).map((sub) => (
+                  <div
+                    key={sub._id}
+                    className="activity-timeline-item clickable-row"
+                    style={{ cursor: "pointer" }}
+                    onClick={() => setSelectedSubjectDetail(sub)}
+                  >
+                    <span className="activity-dot is-indigo" />
+                    <div className="activity-body" style={{ width: "100%" }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                        <strong>
+                          {sub.name} ({sub.subjectCode})
+                        </strong>
+                        <Eye size={14} aria-hidden="true" />
+                      </div>
+                      <small>
+                        Semester {sub.semester || "1"} ·{" "}
+                        {sub.department || "General"}
+                        {sub.facultyId?.name ? ` · ${sub.facultyId.name}` : ""}
+                      </small>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="dashboard-card" style={{ marginBottom: 0 }}>
+            <h3 style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <Bell size={18} aria-hidden="true" />
+              <span>Recent Notifications</span>
+            </h3>
+            {notifications.length === 0 ? (
+              <p className="empty-state">No recent notifications. You are all caught up.</p>
+            ) : (
+              <div className="activity-timeline-list">
+                {notifications.map((note) => (
+                  <div key={note._id} className="activity-timeline-item">
+                    <span
+                      className={`activity-dot ${
+                        note.isRead ? "is-teal" : "is-amber"
+                      }`.trim()}
+                    />
                     <div className="activity-body">
-                      <strong>{item.title}</strong>
+                      <strong>{note.title || "Academic Alert"}</strong>
+                      <small>
+                        {note.message}
+                        {note.createdAt
+                          ? ` · ${new Date(note.createdAt).toLocaleDateString()}`
+                          : ""}
+                      </small>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* PENDING WORK & EARNED CERTIFICATES */}
+        <section
+          id="earned-certificates"
+          className="highlights-grid"
+          style={{ marginTop: 20 }}
+          aria-label="Pending Practicals and Certificates"
+        >
+          <div className="dashboard-card" style={{ marginBottom: 0 }}>
+            <h3 style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <Clock3 size={18} aria-hidden="true" />
+              <span>Pending Work ({pendingWorkCount})</span>
+            </h3>
+            {pendingWorkPracticals.length === 0 ? (
+              <p className="empty-state">
+                Great job! All assigned practicals have been submitted.
+              </p>
+            ) : (
+              <div className="activity-timeline-list">
+                {pendingWorkPracticals.slice(0, 5).map((item) => (
+                  <div key={item._id} className="activity-timeline-item">
+                    <span className="activity-dot is-amber" />
+                    <div className="activity-body" style={{ width: "100%" }}>
+                      <div
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          gap: 8,
+                          flexWrap: "wrap",
+                        }}
+                      >
+                        <strong>{item.title}</strong>
+                        <a
+                          href="#submit-practical"
+                          className="view-button"
+                          style={{ padding: "5px 10px", minHeight: 30, fontSize: 12 }}
+                          onClick={() => setSelectedPractical(item._id)}
+                        >
+                          Submit
+                        </a>
+                      </div>
                       <small>
                         {item.subjectId?.name || "Subject"} · Due:{" "}
                         {item.dueDate
@@ -547,13 +1269,47 @@ const StudentDashboard = () => {
           </div>
 
           <div className="dashboard-card" style={{ marginBottom: 0 }}>
-            <h3>Recent Lab Submissions &amp; Results</h3>
+            <h3 style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <Award size={18} aria-hidden="true" />
+              <span>Certificates &amp; Recent Submissions</span>
+            </h3>
             {submissions.length === 0 && completedQuizAttempts.length === 0 ? (
               <p className="empty-state">
-                Submit a practical or complete an MCQ test to see your activity timeline.
+                Submit a practical or complete an MCQ test to unlock certificates and activity history.
               </p>
             ) : (
               <div className="activity-timeline-list">
+                {completedQuizAttempts.slice(0, 3).map((attempt) => (
+                  <div key={attempt._id} className="activity-timeline-item">
+                    <span className="activity-dot is-teal" />
+                    <div className="activity-body" style={{ width: "100%" }}>
+                      <div
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          gap: 8,
+                          flexWrap: "wrap",
+                        }}
+                      >
+                        <strong>{attempt.quizId?.title || "MCQ Certificate"}</strong>
+                        <button
+                          type="button"
+                          className="view-button"
+                          style={{ padding: "5px 10px", minHeight: 30, fontSize: 12 }}
+                          onClick={() => downloadCertificateFromDashboard(attempt)}
+                        >
+                          <Award size={13} aria-hidden="true" />
+                          <span>Certificate</span>
+                        </button>
+                      </div>
+                      <small>
+                        Score: {attempt.score ?? 0}/{attempt.totalMarks ?? 0} (
+                        {getAttemptPercentage(attempt).toFixed(0)}%)
+                      </small>
+                    </div>
+                  </div>
+                ))}
                 {submissions.slice(0, 2).map((sub) => (
                   <div key={sub._id} className="activity-timeline-item">
                     <span
@@ -574,24 +1330,13 @@ const StudentDashboard = () => {
                     </div>
                   </div>
                 ))}
-                {completedQuizAttempts.slice(0, 2).map((attempt) => (
-                  <div key={attempt._id} className="activity-timeline-item">
-                    <span className="activity-dot is-teal" />
-                    <div className="activity-body">
-                      <strong>{attempt.quizId?.title || "MCQ Test"}</strong>
-                      <small>
-                        Score: {attempt.score ?? 0}/{attempt.totalMarks ?? 0}
-                      </small>
-                    </div>
-                  </div>
-                ))}
               </div>
             )}
           </div>
         </section>
 
         {/* MY MCQ ANALYTICS */}
-        <section className="dashboard-card">
+        <section className="dashboard-card" style={{ marginTop: 20 }}>
           <div className="section-title-row">
             <h2>
               <BarChart3 size={21} />
@@ -673,11 +1418,20 @@ const StudentDashboard = () => {
                         aria-valuemin={0}
                         aria-valuemax={100}
                         aria-valuenow={Math.round(item.average)}
-                        style={{ height: 10, background: "var(--border-color, #e2e8f0)", borderRadius: 20, overflow: "hidden" }}
+                        style={{ height: 10, background: "var(--color-border)", borderRadius: 20, overflow: "hidden" }}
                       >
-                        <div
-                          data-gsap-bar="x"
-                          style={{ width: `${Math.max(0, Math.min(100, item.average))}%`, height: "100%", background: "#2563eb", borderRadius: 20 }}
+                        <motion.div
+                          initial={{ scaleX: 0 }}
+                          whileInView={{ scaleX: 1 }}
+                          viewport={{ once: true, amount: "some" }}
+                          transition={{ duration: 0.65, ease: [0.16, 1, 0.3, 1] }}
+                          style={{
+                            width: `${Math.max(0, Math.min(100, item.average))}%`,
+                            height: "100%",
+                            background: "linear-gradient(90deg, #4f46e5, #0ea5e9)",
+                            borderRadius: 20,
+                            transformOrigin: "left",
+                          }}
                         />
                       </div>
                     </div>
@@ -699,11 +1453,20 @@ const StudentDashboard = () => {
                         </small>
                       </div>
                       <div
-                        style={{ height: 10, background: "var(--border-color, #e2e8f0)", borderRadius: 20, overflow: "hidden" }}
+                        style={{ height: 10, background: "var(--color-border)", borderRadius: 20, overflow: "hidden" }}
                       >
-                        <div
-                          data-gsap-bar="x"
-                          style={{ width: `${(month.count / maxMonthlyCount) * 100}%`, height: "100%", background: "#16a34a", borderRadius: 20 }}
+                        <motion.div
+                          initial={{ scaleX: 0 }}
+                          whileInView={{ scaleX: 1 }}
+                          viewport={{ once: true, amount: "some" }}
+                          transition={{ duration: 0.65, ease: [0.16, 1, 0.3, 1] }}
+                          style={{
+                            width: `${(month.count / maxMonthlyCount) * 100}%`,
+                            height: "100%",
+                            background: "linear-gradient(90deg, #14b8a6, #10b981)",
+                            borderRadius: 20,
+                            transformOrigin: "left",
+                          }}
                         />
                       </div>
                     </div>
@@ -726,12 +1489,17 @@ const StudentDashboard = () => {
                         <th style={{ minWidth: "95px" }}>Percentage</th>
                         <th style={{ minWidth: "120px" }}>Status</th>
                         <th style={{ minWidth: "150px" }}>Submitted At</th>
+                        <th style={{ minWidth: "120px" }}>Review</th>
                       </tr>
                     </thead>
                     <tbody>
                       {completedQuizAttempts.map((attempt) => (
-                        <tr key={attempt._id}>
-                          <td>{attempt.quizId?.title || "MCQ Test"}</td>
+                        <tr
+                          key={attempt._id}
+                          className="clickable-row"
+                          onClick={() => setReviewAttemptDetail(attempt)}
+                        >
+                          <td><strong>{attempt.quizId?.title || "MCQ Test"}</strong></td>
                           <td>{attempt.quizId?.subjectId?.name || "N/A"}</td>
                           <td>{attempt.score ?? 0} / {attempt.totalMarks ?? 0}</td>
                           <td>{getAttemptPercentage(attempt).toFixed(2)}%</td>
@@ -744,6 +1512,20 @@ const StudentDashboard = () => {
                             {attempt.submittedAt
                               ? new Date(attempt.submittedAt).toLocaleString("en-IN")
                               : "N/A"}
+                          </td>
+                          <td>
+                            <button
+                              type="button"
+                              className="view-button"
+                              style={{ minHeight: 32, padding: "5px 10px", fontSize: 12 }}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setReviewAttemptDetail(attempt);
+                              }}
+                            >
+                              <Eye size={13} aria-hidden="true" />
+                              <span>Answers</span>
+                            </button>
                           </td>
                         </tr>
                       ))}
@@ -767,12 +1549,16 @@ const StudentDashboard = () => {
         {/* AVAILABLE PRACTICALS */}
         <section id="available-practicals" className="dashboard-card">
 
-          <h2>Available Practicals</h2>
+          <h2 style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <ClipboardList size={20} className="section-title-icon" aria-hidden="true" />
+            <span>Available Practicals ({practicals.length})</span>
+          </h2>
 
           {practicals.map((item) => (
             <div
-              className="practical-item"
+              className="practical-item clickable-row"
               key={item._id}
+              onClick={() => setSelectedPracticalDetail(item)}
             >
               <div>
                 <h3>{item.title}</h3>
@@ -785,11 +1571,25 @@ const StudentDashboard = () => {
                   Due: {new Date(item.dueDate).toLocaleString()}
                 </small>
               </div>
+
+              <div className="practical-actions">
+                <button
+                  type="button"
+                  className="view-button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setSelectedPracticalDetail(item);
+                  }}
+                >
+                  <Eye size={14} aria-hidden="true" />
+                  <span>Details</span>
+                </button>
+              </div>
             </div>
           ))}
 
           {!practicals.length && (
-            <p>
+            <p className="empty-state">
               No practicals assigned yet. Please contact your Faculty.
             </p>
           )}
@@ -799,7 +1599,10 @@ const StudentDashboard = () => {
         {/* SUBMIT PRACTICAL */}
         <section id="submit-practical" className="dashboard-card">
 
-          <h2>Submit Practical</h2>
+          <h2 style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <Send size={20} className="section-title-icon" aria-hidden="true" />
+            <span>Submit Practical</span>
+          </h2>
 
           <form
             onSubmit={submitPractical}
@@ -898,9 +1701,17 @@ const StudentDashboard = () => {
               type="submit"
               disabled={loading || !practicals.length}
             >
-              {loading
-                ? "Uploading..."
-                : "Submit Practical"}
+              {loading ? (
+                <>
+                  <LoaderCircle size={16} className="working-icon-animation" aria-hidden="true" />
+                  <span>Uploading...</span>
+                </>
+              ) : (
+                <>
+                  <Send size={16} aria-hidden="true" />
+                  <span>Submit Practical</span>
+                </>
+              )}
             </button>
 
           </form>
@@ -954,8 +1765,9 @@ const StudentDashboard = () => {
 
             return (
               <div
-                className="practical-item"
+                className="practical-item clickable-row"
                 key={item._id}
+                onClick={() => setSelectedSubmissionDetail(item)}
               >
 
                 <div>
@@ -994,6 +1806,20 @@ const StudentDashboard = () => {
 
                 </div>
 
+                <div className="practical-actions">
+                  <button
+                    type="button"
+                    className="view-button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSelectedSubmissionDetail(item);
+                    }}
+                  >
+                    <Eye size={14} aria-hidden="true" />
+                    <span>Details</span>
+                  </button>
+                </div>
+
               </div>
             );
           })}
@@ -1014,6 +1840,423 @@ const StudentDashboard = () => {
         </section>
 
       </main>
+
+      {/* STUDENT SUBJECT DETAIL MODAL */}
+      <MotionModal
+        open={Boolean(selectedSubjectDetail)}
+        onClose={() => setSelectedSubjectDetail(null)}
+        maxWidthClass="practical-edit-modal"
+        ariaLabel="Subject Details"
+      >
+        {selectedSubjectDetail && (() => {
+          const subjectPracticals = practicals.filter(
+            (p) =>
+              String(p.subjectId?._id || p.subjectId) ===
+              String(selectedSubjectDetail._id)
+          );
+          const subjectAttendance = attendanceRecords.filter(
+            (r) =>
+              String(r.subjectId?._id || r.subjectId) ===
+              String(selectedSubjectDetail._id)
+          );
+          const presentCount = subjectAttendance.filter(
+            (r) => r.status === "present" || r.status === "late"
+          ).length;
+
+          return (
+            <div>
+              <div className="admin-modal-header">
+                <div>
+                  <h2>
+                    {selectedSubjectDetail.name} ({selectedSubjectDetail.subjectCode})
+                  </h2>
+                  <p>
+                    Department: {selectedSubjectDetail.department || "General"} · Semester{" "}
+                    {selectedSubjectDetail.semester || 1}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="modal-close"
+                  onClick={() => setSelectedSubjectDetail(null)}
+                  aria-label="Close subject details"
+                >
+                  <X size={18} aria-hidden="true" />
+                </button>
+              </div>
+
+              <div className="detail-grid">
+                <div className="detail-field-card">
+                  <small>Subject Code</small>
+                  <strong>{selectedSubjectDetail.subjectCode}</strong>
+                </div>
+                <div className="detail-field-card">
+                  <small>Department</small>
+                  <strong>{selectedSubjectDetail.department || "General"}</strong>
+                </div>
+                <div className="detail-field-card">
+                  <small>Assigned Faculty</small>
+                  <strong>{selectedSubjectDetail.facultyId?.name || "Not assigned"}</strong>
+                </div>
+                <div className="detail-field-card">
+                  <small>My Attendance Here</small>
+                  <strong>
+                    {subjectAttendance.length
+                      ? `${presentCount}/${subjectAttendance.length} sessions`
+                      : "No records"}
+                  </strong>
+                </div>
+              </div>
+
+              <h3 style={{ marginTop: 16 }}>
+                Assigned Practicals ({subjectPracticals.length})
+              </h3>
+              {subjectPracticals.length === 0 ? (
+                <p className="empty-state">No practicals assigned in this subject yet.</p>
+              ) : (
+                <div className="activity-timeline-list">
+                  {subjectPracticals.map((p) => (
+                    <div key={p._id} className="activity-timeline-item">
+                      <span className="activity-dot is-teal" />
+                      <div className="activity-body">
+                        <strong>{p.title}</strong>
+                        <small>
+                          Due:{" "}
+                          {p.dueDate
+                            ? new Date(p.dueDate).toLocaleDateString()
+                            : "Open"}{" "}
+                          · Max Marks: {p.maxMarks}
+                        </small>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="admin-modal-actions" style={{ marginTop: 18 }}>
+                <button
+                  type="button"
+                  className="cancel-button"
+                  onClick={() => setSelectedSubjectDetail(null)}
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          );
+        })()}
+      </MotionModal>
+
+      {/* STUDENT PRACTICAL DETAIL MODAL */}
+      <MotionModal
+        open={Boolean(selectedPracticalDetail)}
+        onClose={() => setSelectedPracticalDetail(null)}
+        maxWidthClass="practical-edit-modal"
+        ariaLabel="Practical Assignment Details"
+      >
+        {selectedPracticalDetail && (
+          <div>
+            <div className="admin-modal-header">
+              <div>
+                <h2>{selectedPracticalDetail.title}</h2>
+                <p>
+                  {selectedPracticalDetail.subjectId?.name || "Subject"} · Faculty:{" "}
+                  {selectedPracticalDetail.facultyId?.name || "Assigned Faculty"}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="modal-close"
+                onClick={() => setSelectedPracticalDetail(null)}
+                aria-label="Close practical details"
+              >
+                <X size={18} aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="detail-grid">
+              <div className="detail-field-card">
+                <small>Subject</small>
+                <strong>{selectedPracticalDetail.subjectId?.name || "N/A"}</strong>
+              </div>
+              <div className="detail-field-card">
+                <small>Maximum Marks</small>
+                <strong>{selectedPracticalDetail.maxMarks || 10}</strong>
+              </div>
+              <div className="detail-field-card">
+                <small>Due Date</small>
+                <strong>
+                  {selectedPracticalDetail.dueDate
+                    ? new Date(selectedPracticalDetail.dueDate).toLocaleString()
+                    : "Open"}
+                </strong>
+              </div>
+              <div className="detail-field-card">
+                <small>Status</small>
+                <strong>
+                  {submittedPracticalIds.has(String(selectedPracticalDetail._id))
+                    ? "Submitted"
+                    : "Pending Submission"}
+                </strong>
+              </div>
+            </div>
+
+            <div
+              style={{
+                marginTop: 14,
+                padding: 14,
+                borderRadius: 12,
+                border: "1px solid var(--color-border)",
+                background: "var(--color-surface-alt)",
+              }}
+            >
+              <small style={{ color: "var(--color-muted)", display: "block", marginBottom: 4 }}>
+                Description &amp; Instructions
+              </small>
+              <p style={{ margin: 0 }}>{selectedPracticalDetail.description}</p>
+            </div>
+
+            <div className="admin-modal-actions" style={{ marginTop: 18 }}>
+              <button
+                type="button"
+                className="cancel-button"
+                onClick={() => setSelectedPracticalDetail(null)}
+              >
+                Close
+              </button>
+              <a
+                href="#submit-practical"
+                className="edit-button"
+                style={{ textDecoration: "none" }}
+                onClick={() => {
+                  setSelectedPractical(selectedPracticalDetail._id);
+                  setSelectedPracticalDetail(null);
+                }}
+              >
+                <Send size={14} aria-hidden="true" />
+                <span>Submit Practical</span>
+              </a>
+            </div>
+          </div>
+        )}
+      </MotionModal>
+
+      {/* STUDENT SUBMISSION DETAIL MODAL */}
+      <MotionModal
+        open={Boolean(selectedSubmissionDetail)}
+        onClose={() => setSelectedSubmissionDetail(null)}
+        maxWidthClass="practical-edit-modal"
+        ariaLabel="Submission Details"
+      >
+        {selectedSubmissionDetail && (
+          <div>
+            <div className="admin-modal-header">
+              <div>
+                <h2>{selectedSubmissionDetail.practicalId?.title || "Practical Submission"}</h2>
+                <p>
+                  Submitted:{" "}
+                  {selectedSubmissionDetail.submittedAt
+                    ? new Date(selectedSubmissionDetail.submittedAt).toLocaleString()
+                    : "N/A"}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="modal-close"
+                onClick={() => setSelectedSubmissionDetail(null)}
+                aria-label="Close submission details"
+              >
+                <X size={18} aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="detail-grid">
+              <div className="detail-field-card">
+                <small>Status</small>
+                <strong style={{ textTransform: "capitalize" }}>
+                  {selectedSubmissionDetail.status || "submitted"}
+                </strong>
+              </div>
+              <div className="detail-field-card">
+                <small>Marks Awarded</small>
+                <strong>
+                  {selectedSubmissionDetail.marks ?? "Pending faculty review"}
+                </strong>
+              </div>
+              <div className="detail-field-card">
+                <small>PDF Document</small>
+                <strong>
+                  {selectedSubmissionDetail.pdfFile?.originalName || "Uploaded PDF"}
+                </strong>
+              </div>
+              <div className="detail-field-card">
+                <small>Attached Images</small>
+                <strong>{selectedSubmissionDetail.imageFiles?.length || 0} image(s)</strong>
+              </div>
+            </div>
+
+            <div
+              style={{
+                marginTop: 14,
+                padding: 14,
+                borderRadius: 12,
+                border: "1px solid var(--color-border)",
+                background: "var(--color-surface-alt)",
+              }}
+            >
+              <small style={{ color: "var(--color-muted)", display: "block", marginBottom: 4 }}>
+                Faculty Feedback
+              </small>
+              <p style={{ margin: 0 }}>
+                {selectedSubmissionDetail.feedback || "No faculty feedback yet."}
+              </p>
+            </div>
+
+            <div className="admin-modal-actions" style={{ marginTop: 18 }}>
+              <button
+                type="button"
+                className="cancel-button"
+                onClick={() => setSelectedSubmissionDetail(null)}
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        )}
+      </MotionModal>
+
+      {/* STUDENT PERSONAL PROFILE DETAIL MODAL */}
+      <MotionModal
+        open={profileDetailOpen}
+        onClose={() => setProfileDetailOpen(false)}
+        maxWidthClass="practical-edit-modal"
+        ariaLabel="My Profile and Department Information"
+      >
+        <div className="admin-modal-header">
+          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+            <UserAvatar
+              src={user?.profilePhoto}
+              name={user?.name || "Student"}
+              size={52}
+            />
+            <div>
+              <h2>{user?.name || "Student Profile"}</h2>
+              <p>Your personal academic profile &amp; department overview.</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="modal-close"
+            onClick={() => setProfileDetailOpen(false)}
+            aria-label="Close profile details"
+          >
+            <X size={18} aria-hidden="true" />
+          </button>
+        </div>
+
+        <div className="detail-grid">
+          <div className="detail-field-card">
+            <small>
+              <Mail size={13} aria-hidden="true" /> Email
+            </small>
+            <strong>{user?.email || "N/A"}</strong>
+          </div>
+          <div className="detail-field-card">
+            <small>
+              <GraduationCap size={13} aria-hidden="true" /> Enrollment Number
+            </small>
+            <strong>{user?.enrollmentNumber || "N/A"}</strong>
+          </div>
+          <div className="detail-field-card">
+            <small>
+              <Building2 size={13} aria-hidden="true" /> Department
+            </small>
+            <strong>{user?.department || "General"}</strong>
+          </div>
+          <div className="detail-field-card">
+            <small>
+              <CalendarDays size={13} aria-hidden="true" /> Attendance
+            </small>
+            <strong>{attendanceSummary?.attendancePercentage ?? 0}%</strong>
+          </div>
+        </div>
+
+        <div className="quiz-review-summary-grid" style={{ marginTop: 14 }}>
+          <div className="quiz-review-stat">
+            <small>Enrolled Subjects</small>
+            <strong>{subjects.length}</strong>
+          </div>
+          <div className="quiz-review-stat">
+            <small>Practicals</small>
+            <strong>{practicals.length}</strong>
+          </div>
+          <div className="quiz-review-stat">
+            <small>Submissions</small>
+            <strong>{submissions.length}</strong>
+          </div>
+          <div className="quiz-review-stat">
+            <small>MCQs Done</small>
+            <strong>{completedQuizAttempts.length}</strong>
+          </div>
+        </div>
+
+        <div className="admin-modal-actions" style={{ marginTop: 18 }}>
+          <button
+            type="button"
+            className="cancel-button"
+            onClick={() => setProfileDetailOpen(false)}
+          >
+            Close
+          </button>
+          <button
+            type="button"
+            className="edit-button"
+            onClick={() => {
+              setProfileDetailOpen(false);
+              navigate("/profile");
+            }}
+          >
+            Edit Profile &amp; Settings
+          </button>
+        </div>
+      </MotionModal>
+
+      {/* STUDENT QUIZ ANSWER REVIEW MODAL */}
+      <MotionModal
+        open={Boolean(reviewAttemptDetail)}
+        onClose={() => setReviewAttemptDetail(null)}
+        maxWidthClass="practical-edit-modal"
+        ariaLabel="MCQ Answer Key Review"
+      >
+        <div className="admin-modal-header">
+          <div>
+            <h2>{reviewAttemptDetail?.quizId?.title || "MCQ Answer Review"}</h2>
+            <p>
+              Server-verified correct and incorrect answers after submission.
+            </p>
+          </div>
+          <button
+            type="button"
+            className="modal-close"
+            onClick={() => setReviewAttemptDetail(null)}
+            aria-label="Close quiz review"
+          >
+            <X size={18} aria-hidden="true" />
+          </button>
+        </div>
+
+        <QuizReviewBreakdown attempt={reviewAttemptDetail} />
+
+        <div className="admin-modal-actions" style={{ marginTop: 16 }}>
+          <button
+            type="button"
+            className="cancel-button"
+            onClick={() => setReviewAttemptDetail(null)}
+          >
+            Close
+          </button>
+        </div>
+      </MotionModal>
 
     </div>
   );

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { UserPlus } from "lucide-react";
 import api from "../api/axios";
+import { useToast } from "../context/ToastContext";
 
 const INITIAL_STUDENT_FORM = {
   name: "",
@@ -14,10 +15,12 @@ const INITIAL_STUDENT_FORM = {
  * Reusable card for Admin and Faculty to create student user accounts.
  */
 const CreateStudentCard = ({
+  id = "create-student-section",
   title = "Create Student User",
   subtitle = "Create login credentials so the student can sign in directly.",
   onCreated,
 }) => {
+  const toast = useToast();
   const [form, setForm] = useState(INITIAL_STUDENT_FORM);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -34,22 +37,25 @@ const CreateStudentCard = ({
       const createdName = res.data?.student?.name || form.name;
 
       setForm(INITIAL_STUDENT_FORM);
-      setSuccess(`Student user "${createdName}" created successfully.`);
+      const okMsg = `Student added successfully: ${createdName}.`;
+      setSuccess(okMsg);
+      toast?.success(okMsg);
 
       if (onCreated) {
         await onCreated(res.data?.student);
       }
     } catch (err) {
-      setError(
-        err.response?.data?.message || "Failed to create student user account"
-      );
+      const errMsg =
+        err.response?.data?.message || "Failed to create student user account";
+      setError(errMsg);
+      toast?.error(errMsg);
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <section className="dashboard-card">
+    <section id={id} className="dashboard-card">
       <h2 style={{ display: "flex", alignItems: "center", gap: "8px" }}>
         <UserPlus size={20} aria-hidden="true" />
         <span>{title}</span>
@@ -113,7 +119,8 @@ const CreateStudentCard = ({
         />
 
         <button type="submit" disabled={submitting}>
-          {submitting ? "Creating User..." : "Create Student User"}
+          <UserPlus size={16} aria-hidden="true" />
+          <span>{submitting ? "Creating User..." : "Create Student User"}</span>
         </button>
       </form>
     </section>

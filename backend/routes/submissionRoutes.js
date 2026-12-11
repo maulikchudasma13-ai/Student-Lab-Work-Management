@@ -34,14 +34,23 @@ router.get(
   authorizeRoles("student", "faculty", "admin"),
   downloadSubmissionFile
 );
-// Student uploads PDF and ZIP
+// Student uploads PDF and Images
 router.post(
   "/",
   authorizeRoles("student"),
-  upload.fields([
-    { name: "pdfFile", maxCount: 1 },
-    { name: "imageFiles", maxCount: 5 },
-  ]),
+  (req, res, next) => {
+    upload.fields([
+      { name: "pdfFile", maxCount: 1 },
+      { name: "imageFiles", maxCount: 5 },
+    ])(req, res, (err) => {
+      if (err) {
+        return res.status(400).json({
+          message: err.message || "Invalid submission file upload",
+        });
+      }
+      return next();
+    });
+  },
   createSubmission
 );
 

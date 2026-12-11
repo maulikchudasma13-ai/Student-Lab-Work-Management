@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowRight, Bot, FileText, Languages, Sparkles } from "lucide-react";
+import { ArrowRight, Bot, FileText, Languages } from "lucide-react";
+import { motion } from "motion/react";
 import heroAiImg from "../assets/backgrounds/hero-ai.webp";
 
 const AIStudyPromoCard = ({ role = "student" }) => {
@@ -9,9 +10,13 @@ const AIStudyPromoCard = ({ role = "student" }) => {
   const targetPath = role === "faculty" ? "/faculty/assistant" : "/student/assistant";
 
   return (
-    <section
-      className="ai-promo-banner dashboard-card"
+    <motion.section
+      className="ai-promo-banner"
       aria-label="AI Study Assistant"
+      initial={{ opacity: 0, y: 12 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, amount: "some" }}
+      transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
     >
       {!imgFailed && (
         <img
@@ -27,13 +32,9 @@ const AIStudyPromoCard = ({ role = "student" }) => {
 
       <div className="ai-promo-content">
         <div className="ai-promo-copy">
-          <span className="slwm-hero-badge">
-            <Sparkles size={13} aria-hidden="true" />
-            <span>OpenRouter Powered Tutor</span>
-          </span>
           <h2>
             <Bot size={22} aria-hidden="true" />
-            AI Study Assistant &amp; PDF Notes Helper
+            <span>AI Study Assistant &amp; PDF Notes Helper</span>
           </h2>
           <p>
             {role === "faculty"
@@ -42,24 +43,26 @@ const AIStudyPromoCard = ({ role = "student" }) => {
           </p>
           <div className="ai-promo-pills">
             <span>
-              <FileText size={13} /> PDF Summary &amp; Q&amp;A
+              <FileText size={13} aria-hidden="true" /> PDF Summary &amp; Q&amp;A
             </span>
             <span>
-              <Languages size={13} /> English · ગુજરાતી · हिन्दी
+              <Languages size={13} aria-hidden="true" /> English · ગુજરાતી · हिन्दी
             </span>
           </div>
         </div>
 
-        <button
+        <motion.button
           type="button"
           className="hero-primary-btn"
+          whileHover={{ scale: 1.02 }}
+          whileTap={{ scale: 0.98 }}
           onClick={() => navigate(targetPath)}
         >
           <span>Open AI Assistant</span>
-          <ArrowRight size={16} />
-        </button>
+          <ArrowRight size={16} aria-hidden="true" />
+        </motion.button>
       </div>
-    </section>
+    </motion.section>
   );
 };
 

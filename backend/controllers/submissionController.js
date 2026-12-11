@@ -1,8 +1,14 @@
 import fs from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import mongoose from "mongoose";
 import Practical from "../models/Practical.js";
 import Submission from "../models/Submission.js";
-import path from "node:path";
 import { createNotification } from "./notificationController.js";
+
+const currentFile = fileURLToPath(import.meta.url);
+const currentDir = path.dirname(currentFile);
+const uploadsRootDir = path.resolve(currentDir, "..", "uploads");
 
 // Delete uploaded files if submission fails
 const removeFiles = async (files) => {
@@ -114,6 +120,13 @@ export const createSubmission = async (req, res) => {
     }
 
     const { practicalId } = req.body;
+
+    if (!mongoose.Types.ObjectId.isValid(practicalId)) {
+      await removeFiles(req.files);
+      return res.status(400).json({
+        message: "Invalid practical ID",
+      });
+    }
 
     const practical = await Practical.findById(practicalId);
 
@@ -229,6 +242,12 @@ export const getMySubmissions = async (req, res) => {
 // FACULTY / ADMIN: VIEW PRACTICAL SUBMISSIONS
 export const getPracticalSubmissions = async (req, res) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.practicalId)) {
+      return res.status(400).json({
+        message: "Invalid practical ID",
+      });
+    }
+
     const practical = await Practical.findById(
       req.params.practicalId
     );
@@ -251,7 +270,7 @@ export const getPracticalSubmissions = async (req, res) => {
     const submissions = await Submission.find({
       practicalId: practical._id,
     })
-      .populate("studentId", "name email enrollmentNumber")
+      .populate("studentId", "name email enrollmentNumber profilePhoto")
       .sort({ submittedAt: -1 });
 
     res.status(200).json({
@@ -268,6 +287,12 @@ export const getPracticalSubmissions = async (req, res) => {
 // FACULTY / ADMIN: GIVE MARKS AND FEEDBACK
 export const reviewSubmission = async (req, res) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({
+        message: "Invalid submission ID",
+      });
+    }
+
     const { marks, feedback } = req.body;
 
     const submission = await Submission.findById(
@@ -277,6 +302,12 @@ export const reviewSubmission = async (req, res) => {
     if (!submission) {
       return res.status(404).json({
         message: "Submission not found",
+      });
+    }
+
+    if (!submission.practicalId) {
+      return res.status(404).json({
+        message: "Associated practical no longer exists",
       });
     }
 
@@ -340,6 +371,12 @@ await Promise.allSettled([
 export const downloadSubmissionFile = async (req, res) => {
   try {
     const { id, fileType, imageIndex } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({
+        message: "Invalid submission ID",
+      });
+    }
 
     if (!["pdf", "zip", "image"].includes(fileType)) {
       return res.status(400).json({
@@ -410,16 +447,21 @@ export const downloadSubmissionFile = async (req, res) => {
 
     const safeFilename = path.basename(file.filename);
 
-    const uploadsDir = path.resolve(process.cwd(), "uploads");
-    const filePath = path.resolve(uploadsDir, safeFilename);
+    const filePath = path.resolve(uploadsRootDir, safeFilename);
 
-    if (!filePath.startsWith(uploadsDir + path.sep)) {
+    if (!filePath.startsWith(uploadsRootDir + path.sep)) {
       return res.status(400).json({
         message: "Invalid file path",
       });
     }
 
-    await fs.access(filePath);
+    try {
+      await fs.access(filePath);
+    } catch {
+      return res.status(404).json({
+        message: "Uploaded file no longer exists on server",
+      });
+    }
 
     return res.download(
       filePath,

@@ -130,6 +130,61 @@ const formatQuizAttempt = (attempt) => {
 };
 
 // ==========================================
+// HELPER: POST-SUBMISSION ANSWER REVIEW ONLY
+// NEVER CALL BEFORE SUBMISSION
+// ==========================================
+const buildQuestionReview = (quizQuestions = [], attemptAnswers = []) => {
+  const answerMap = new Map(
+    (Array.isArray(attemptAnswers) ? attemptAnswers : []).map((ans) => [
+      String(ans.questionId),
+      ans.selectedOption,
+    ])
+  );
+
+  let correctCount = 0;
+  let incorrectCount = 0;
+  let unansweredCount = 0;
+
+  const questionReview = quizQuestions.map((question, idx) => {
+    const qId = String(question._id);
+    const selected = answerMap.has(qId) ? answerMap.get(qId) : null;
+    const isUnanswered = selected === null || selected === undefined;
+    const isCorrect = !isUnanswered && selected === question.correctOption;
+
+    if (isUnanswered) {
+      unansweredCount += 1;
+    } else if (isCorrect) {
+      correctCount += 1;
+    } else {
+      incorrectCount += 1;
+    }
+
+    const marks = Number(question.marks ?? 1);
+    return {
+      questionId: qId,
+      questionNumber: idx + 1,
+      questionText: question.questionText,
+      options: Array.isArray(question.options) ? question.options : [],
+      selectedOption: isUnanswered ? null : selected,
+      correctOption: question.correctOption,
+      isCorrect,
+      isUnanswered,
+      marks,
+      marksAwarded: isCorrect ? marks : 0,
+      explanation: question.explanation || "",
+    };
+  });
+
+  return {
+    totalQuestions: quizQuestions.length,
+    correctCount,
+    incorrectCount,
+    unansweredCount,
+    questionReview,
+  };
+};
+
+// ==========================================
 // CREATE QUIZ - ADMIN / FACULTY
 // ==========================================
 export const createQuiz = async (req, res) => {
@@ -282,6 +337,10 @@ export const createQuiz = async (req, res) => {
         options: question.options.map((option) => option.trim()),
         correctOption: question.correctOption,
         marks: Number(question.marks ?? 1),
+        explanation:
+          typeof question.explanation === "string"
+            ? question.explanation.trim().slice(0, 500)
+            : "",
       })),
 
       status: quizStatus,
@@ -342,9 +401,13 @@ export const getQuizzes = async (req, res) => {
       ])
     );
 
-    // Hide questions and add active attempt details
+    // Hide questions and add active attempt details & safe counts
     const safeQuizzes = quizzes.map((quiz) => {
       const item = quiz.toObject();
+      item.questionCount = Array.isArray(quiz.questions) ? quiz.questions.length : 0;
+      item.totalMarks = Array.isArray(quiz.questions)
+        ? quiz.questions.reduce((sum, q) => sum + Number(q.marks || 1), 0)
+        : 0;
 
       delete item.questions;
 
@@ -380,6 +443,12 @@ export const getQuizzes = async (req, res) => {
 // ==========================================
 export const updateQuizStatus = async (req, res) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({
+        message: "Invalid quiz ID",
+      });
+    }
+
     const { status } = req.body;
 
     if (!["draft", "published", "closed"].includes(status)) {
@@ -850,6 +919,9 @@ export const submitQuiz = async (req, res) => {
           )
         : 0;
 
+    // Reveal answer key & explanations strictly AFTER submission
+    const reviewSummary = buildQuestionReview(quiz.questions, finalAnswers);
+
     return res.status(200).json({
       success: true,
       message: isLate
@@ -858,6 +930,8 @@ export const submitQuiz = async (req, res) => {
 
       result: {
         attemptId: attempt._id,
+        quizId: quiz._id,
+        quizTitle: quiz.title,
         score,
         totalMarks: attempt.totalMarks,
         percentage,
@@ -870,6 +944,11 @@ export const submitQuiz = async (req, res) => {
         timeTakenFormatted,
 
         status: attempt.status,
+        totalQuestions: reviewSummary.totalQuestions,
+        correctCount: reviewSummary.correctCount,
+        incorrectCount: reviewSummary.incorrectCount,
+        unansweredCount: reviewSummary.unansweredCount,
+        questionReview: reviewSummary.questionReview,
       },
     });
   } catch (error) {
@@ -891,7 +970,7 @@ export const getMyQuizAttempts = async (req, res) => {
     })
       .populate({
         path: "quizId",
-        select: "title durationMinutes subjectId facultyId",
+        select: "title durationMinutes subjectId facultyId questions",
         populate: [
           {
             path: "subjectId",
@@ -905,10 +984,29 @@ export const getMyQuizAttempts = async (req, res) => {
       })
       .sort({ submittedAt: -1 });
 
+    const enrichedAttempts = attempts.map((attempt) => {
+      const formatted = formatQuizAttempt(attempt);
+      const quizQuestions = formatted.quizId?.questions || [];
+      const reviewSummary = buildQuestionReview(quizQuestions, formatted.answers);
+
+      if (formatted.quizId && typeof formatted.quizId === "object") {
+        delete formatted.quizId.questions;
+      }
+
+      return {
+        ...formatted,
+        totalQuestions: reviewSummary.totalQuestions,
+        correctCount: reviewSummary.correctCount,
+        incorrectCount: reviewSummary.incorrectCount,
+        unansweredCount: reviewSummary.unansweredCount,
+        questionReview: reviewSummary.questionReview,
+      };
+    });
+
     return res.status(200).json({
       success: true,
-      count: attempts.length,
-      attempts: attempts.map(formatQuizAttempt),
+      count: enrichedAttempts.length,
+      attempts: enrichedAttempts,
     });
   } catch (error) {
     return res.status(500).json({
@@ -964,7 +1062,7 @@ export const getQuizAttempts = async (req, res) => {
     })
       .populate(
         "studentId",
-        "name email enrollmentNumber"
+        "name email enrollmentNumber profilePhoto"
       )
       .populate({
         path: "quizId",
@@ -1013,7 +1111,7 @@ export const getAllQuizAttempts = async (req, res) => {
     const attempts = await QuizAttempt.find({})
       .populate(
         "studentId",
-        "name email enrollmentNumber"
+        "name email enrollmentNumber profilePhoto"
       )
       .populate({
         path: "quizId",

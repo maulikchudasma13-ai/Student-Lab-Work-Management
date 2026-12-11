@@ -1,10 +1,9 @@
 import { lazy, Suspense, useEffect } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { MotionConfig } from "motion/react";
 import ProtectedRoute from "./components/ProtectedRoute";
 import ScrollAnimations from "./components/ScrollAnimations";
 import { useAuth } from "./context/AuthContext";
-import "./styles/dashboard.css";
-import "./styles/scroll.css";
 
 const Login = lazy(() => import("./pages/Login"));
 const AdminDashboard = lazy(() => import("./pages/AdminDashboard"));
@@ -12,16 +11,18 @@ const FacultyDashboard = lazy(() => import("./pages/FacultyDashboard"));
 const StudentDashboard = lazy(() => import("./pages/StudentDashboard"));
 const FacultyQuizzes = lazy(() => import("./pages/FacultyQuizzes"));
 const StudentQuizzes = lazy(() => import("./pages/StudentQuizzes"));
+const StudentLearning = lazy(() => import("./pages/StudentLearning"));
 const AIStudyAssistant = lazy(() => import("./pages/AIStudyAssistant"));
 const CertificateVerification = lazy(() =>
   import("./pages/CertificateVerification")
 );
+const ProfilePage = lazy(() => import("./pages/ProfilePage"));
 
 const PageLoader = () => (
   <div
     className="dashboard-page"
     style={{
-      minHeight: "100vh",
+      minHeight: "100dvh",
       display: "grid",
       placeItems: "center",
       padding: "24px",
@@ -33,9 +34,12 @@ const PageLoader = () => (
   </div>
 );
 
+const VALID_ROLES = new Set(["admin", "faculty", "student"]);
+
 const HomeRedirect = () => {
   const { user } = useAuth();
-  return <Navigate to={user ? `/${user.role}` : "/login"} replace />;
+  const safeRole = VALID_ROLES.has(user?.role) ? user.role : null;
+  return <Navigate to={safeRole ? `/${safeRole}` : "/login"} replace />;
 };
 
 const Unauthorized = () => (
@@ -55,8 +59,8 @@ const focusSectionById = (sectionId) => {
     const target = document.getElementById(cleanId);
     if (target) {
       if (window.__slwmLenis) {
-        const offset = window.innerWidth < 960 ? -150 : -102;
-        window.__slwmLenis.scrollTo(target, { offset, duration: 0.85 });
+        const offset = window.innerWidth < 960 ? -120 : -88;
+        window.__slwmLenis.scrollTo(target, { offset, duration: 0.8 });
       } else {
         target.scrollIntoView({ behavior: "smooth", block: "start" });
       }
@@ -108,7 +112,7 @@ function App() {
   }, []);
 
   return (
-    <>
+    <MotionConfig reducedMotion="user">
       <ScrollAnimations />
       <Suspense fallback={<PageLoader />}>
         <Routes>
@@ -119,6 +123,10 @@ function App() {
             path="/verify-certificate/:attemptId"
             element={<CertificateVerification />}
           />
+
+          <Route element={<ProtectedRoute allowedRoles={["admin", "faculty", "student"]} />}>
+            <Route path="/profile" element={<ProfilePage />} />
+          </Route>
 
           <Route element={<ProtectedRoute allowedRoles={["admin"]} />}>
             <Route path="/admin" element={<AdminDashboard />} />
@@ -132,6 +140,8 @@ function App() {
 
           <Route element={<ProtectedRoute allowedRoles={["student"]} />}>
             <Route path="/student" element={<StudentDashboard />} />
+            <Route path="/student/learning" element={<StudentLearning />} />
+            <Route path="/student/learning/:syllabusId" element={<StudentLearning />} />
             <Route path="/student/quizzes" element={<StudentQuizzes />} />
             <Route path="/student/assistant" element={<AIStudyAssistant />} />
           </Route>
@@ -140,7 +150,7 @@ function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Suspense>
-    </>
+    </MotionConfig>
   );
 }
 

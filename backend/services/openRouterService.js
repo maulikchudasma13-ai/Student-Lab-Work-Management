@@ -1,5 +1,6 @@
 const OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions";
-const REQUEST_TIMEOUT_MS = 45000;
+const CONNECT_TIMEOUT_MS = 45000;
+const STREAM_IDLE_TIMEOUT_MS = 45000;
 
 const LANGUAGE_LABELS = {
   en: "English",
@@ -184,10 +185,25 @@ export const requestOpenRouterCompletion = async ({
   }
 
   const timeoutController = new AbortController();
-  const timeoutId = setTimeout(
+  let timeoutId = setTimeout(
     () => timeoutController.abort(),
-    REQUEST_TIMEOUT_MS
+    CONNECT_TIMEOUT_MS
   );
+
+  const clearTimeoutFn = () => {
+    if (timeoutId) {
+      clearTimeout(timeoutId);
+      timeoutId = null;
+    }
+  };
+
+  const refreshTimeout = () => {
+    clearTimeoutFn();
+    timeoutId = setTimeout(
+      () => timeoutController.abort(),
+      STREAM_IDLE_TIMEOUT_MS
+    );
+  };
 
   const combinedSignal = signal
     ? AbortSignal.any([signal, timeoutController.signal])
@@ -213,6 +229,7 @@ export const requestOpenRouterCompletion = async ({
     });
 
     if (!response.ok) {
+      clearTimeoutFn();
       const safeDetail = await safeParseOpenRouterError(response);
       const err = new Error(safeDetail);
       err.statusCode = response.status >= 400 ? response.status : 502;
@@ -220,9 +237,14 @@ export const requestOpenRouterCompletion = async ({
       throw err;
     }
 
-    return { response, model: config.model, clearTimeout: () => clearTimeout(timeoutId) };
+    return {
+      response,
+      model: config.model,
+      clearTimeout: clearTimeoutFn,
+      refreshTimeout,
+    };
   } catch (err) {
-    clearTimeout(timeoutId);
+    clearTimeoutFn();
     if (err.name === "AbortError") {
       const timeoutErr = new Error("OpenRouter request timed out or was cancelled.");
       timeoutErr.statusCode = 504;

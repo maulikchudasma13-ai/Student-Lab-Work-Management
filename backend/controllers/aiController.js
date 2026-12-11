@@ -409,12 +409,16 @@ export const chatWithAI = async (req, res) => {
       }
     });
 
-    const { response: orResponse, model, clearTimeout: stopTimeout } =
-      await requestOpenRouterCompletion({
-        messages: modelMessages,
-        stream: streamRequested,
-        signal: abortController.signal,
-      });
+    const {
+      response: orResponse,
+      model,
+      clearTimeout: stopTimeout,
+      refreshTimeout,
+    } = await requestOpenRouterCompletion({
+      messages: modelMessages,
+      stream: streamRequested,
+      signal: abortController.signal,
+    });
 
     if (!conversation) {
       conversation = await AIConversation.create({
@@ -470,37 +474,50 @@ export const chatWithAI = async (req, res) => {
       let sseBuffer = "";
       const decoder = new TextDecoder();
 
+      const processLine = (line) => {
+        const trimmed = line.trim();
+        if (!trimmed || !trimmed.startsWith("data:")) return;
+        const payloadStr = trimmed.slice(5).trim();
+        if (payloadStr === "[DONE]") return;
+
+        try {
+          const parsed = JSON.parse(payloadStr);
+          const streamErr = parsed?.error || parsed?.choices?.[0]?.error;
+          if (streamErr) {
+            throw new Error(
+              streamErr.message || "OpenRouter streaming error"
+            );
+          }
+          const delta = parsed?.choices?.[0]?.delta?.content;
+          if (typeof delta === "string" && delta.length > 0) {
+            fullReply += delta;
+            writeEvent({ type: "delta", content: delta });
+          }
+        } catch (parseErr) {
+          if (parseErr.message?.includes("OpenRouter streaming error") || parseErr.message) {
+            // Only propagate explicit API error objects, ignore partial JSON noise
+            if (payloadStr.includes('"error"')) {
+              throw parseErr;
+            }
+          }
+        }
+      };
+
       try {
         for await (const rawChunk of orResponse.body) {
           if (clientDisconnected) break;
+          refreshTimeout?.();
           sseBuffer += decoder.decode(rawChunk, { stream: true });
-          const lines = sseBuffer.split("\n");
+          const lines = sseBuffer.split(/\r?\n/);
           sseBuffer = lines.pop() || "";
 
           for (const line of lines) {
-            const trimmed = line.trim();
-            if (!trimmed || !trimmed.startsWith("data:")) continue;
-            const payloadStr = trimmed.slice(5).trim();
-            if (payloadStr === "[DONE]") continue;
-
-            try {
-              const parsed = JSON.parse(payloadStr);
-              if (parsed?.error) {
-                throw new Error(
-                  parsed.error.message || "OpenRouter streaming error"
-                );
-              }
-              const delta = parsed?.choices?.[0]?.delta?.content;
-              if (typeof delta === "string" && delta.length > 0) {
-                fullReply += delta;
-                writeEvent({ type: "delta", content: delta });
-              }
-            } catch (parseErr) {
-              if (parseErr.message?.includes("OpenRouter streaming error")) {
-                throw parseErr;
-              }
-            }
+            processLine(line);
           }
+        }
+
+        if (!clientDisconnected && sseBuffer.trim()) {
+          processLine(sseBuffer);
         }
       } finally {
         stopTimeout();

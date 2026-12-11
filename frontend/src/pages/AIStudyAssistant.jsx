@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { AnimatePresence, motion } from "motion/react";
 import {
   Bot,
   Check,
@@ -11,6 +12,7 @@ import {
   LoaderCircle,
   MessageSquarePlus,
   Paperclip,
+  Plus,
   RefreshCw,
   Send,
   Sparkles,
@@ -67,6 +69,23 @@ const QUICK_STARTERS = [
   },
 ];
 
+const renderInlinePieces = (text) =>
+  String(text || "")
+    .split(/(`[^`]+`|\*\*[^*]+\*\*)/g)
+    .map((piece, pIdx) => {
+      if (piece.startsWith("`") && piece.endsWith("`")) {
+        return (
+          <code className="ai-inline-code" key={pIdx}>
+            {piece.slice(1, -1)}
+          </code>
+        );
+      }
+      if (piece.startsWith("**") && piece.endsWith("**")) {
+        return <strong key={pIdx}>{piece.slice(2, -2)}</strong>;
+      }
+      return piece;
+    });
+
 const renderFormattedMessage = (content, copiedKey, onCopyCode) => {
   const parts = String(content || "").split(/(```[\s\S]*?```)/g);
   return parts.map((segment, index) => {
@@ -99,32 +118,72 @@ const renderFormattedMessage = (content, copiedKey, onCopyCode) => {
       );
     }
 
-    const lines = segment.split("\n");
-    return (
-      <div key={`txt-${index}`}>
-        {lines.map((line, lIdx) => {
-          if (!line.trim()) return <div key={lIdx} style={{ height: 8 }} />;
-          const inlinePieces = line.split(/(`[^`]+`|\*\*[^*]+\*\*)/g);
-          return (
-            <p key={lIdx} style={{ margin: "3px 0" }}>
-              {inlinePieces.map((piece, pIdx) => {
-                if (piece.startsWith("`") && piece.endsWith("`")) {
-                  return (
-                    <code className="ai-inline-code" key={pIdx}>
-                      {piece.slice(1, -1)}
-                    </code>
-                  );
-                }
-                if (piece.startsWith("**") && piece.endsWith("**")) {
-                  return <strong key={pIdx}>{piece.slice(2, -2)}</strong>;
-                }
-                return piece;
-              })}
-            </p>
-          );
-        })}
-      </div>
-    );
+    const lines = segment.split(/\r?\n/);
+    const blocks = [];
+    let listBuffer = null;
+
+    const flushList = (keySuffix) => {
+      if (!listBuffer) return;
+      const ListTag = listBuffer.ordered ? "ol" : "ul";
+      blocks.push(
+        <ListTag className="ai-msg-list" key={`list-${index}-${keySuffix}`}>
+          {listBuffer.items.map((itemText, itemIdx) => (
+            <li key={itemIdx}>{renderInlinePieces(itemText)}</li>
+          ))}
+        </ListTag>
+      );
+      listBuffer = null;
+    };
+
+    lines.forEach((rawLine, lIdx) => {
+      const trimmed = rawLine.trim();
+      if (!trimmed) {
+        flushList(lIdx);
+        blocks.push(<div key={`sp-${lIdx}`} style={{ height: 6 }} />);
+        return;
+      }
+
+      const headingMatch = trimmed.match(/^#{1,4}\s+(.+)$/);
+      if (headingMatch) {
+        flushList(lIdx);
+        blocks.push(
+          <h4 className="ai-msg-heading" key={`hd-${lIdx}`}>
+            {renderInlinePieces(headingMatch[1])}
+          </h4>
+        );
+        return;
+      }
+
+      const ulMatch = trimmed.match(/^[-*•]\s+(.+)$/);
+      if (ulMatch) {
+        if (!listBuffer || listBuffer.ordered) {
+          flushList(lIdx);
+          listBuffer = { ordered: false, items: [] };
+        }
+        listBuffer.items.push(ulMatch[1]);
+        return;
+      }
+
+      const olMatch = trimmed.match(/^\d+[.)]\s+(.+)$/);
+      if (olMatch) {
+        if (!listBuffer || !listBuffer.ordered) {
+          flushList(lIdx);
+          listBuffer = { ordered: true, items: [] };
+        }
+        listBuffer.items.push(olMatch[1]);
+        return;
+      }
+
+      flushList(lIdx);
+      blocks.push(
+        <p key={`p-${lIdx}`} style={{ margin: "3px 0" }}>
+          {renderInlinePieces(rawLine)}
+        </p>
+      );
+    });
+
+    flushList("end");
+    return <div key={`txt-${index}`}>{blocks}</div>;
   });
 };
 
@@ -156,8 +215,10 @@ const AIStudyAssistant = () => {
   const [streaming, setStreaming] = useState(false);
   const [streamingDraft, setStreamingDraft] = useState("");
   const [errorBanner, setErrorBanner] = useState("");
+  const [lastFailedRequest, setLastFailedRequest] = useState(null);
   const [copiedId, setCopiedId] = useState("");
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [dragActive, setDragActive] = useState(false);
 
   const fileInputRef = useRef(null);
   const messagesEndRef = useRef(null);
@@ -253,10 +314,15 @@ const AIStudyAssistant = () => {
     }
   };
 
-  const handlePdfUpload = async (event) => {
-    const file = event.target.files?.[0];
-    event.target.value = "";
+  const uploadPdfFile = async (file) => {
     if (!file) return;
+    const isPdf =
+      String(file.type || "").toLowerCase() === "application/pdf" ||
+      String(file.name || "").toLowerCase().endsWith(".pdf");
+    if (!isPdf) {
+      setErrorBanner("Only PDF files (.pdf) up to 10 MB can be attached.");
+      return;
+    }
 
     setErrorBanner("");
     setUploadingPdf(true);
@@ -265,9 +331,7 @@ const AIStudyAssistant = () => {
       const formData = new FormData();
       formData.append("file", file);
 
-      const res = await api.post("/ai/materials/upload", formData, {
-        headers: { "Content-Type": "multipart/form-data" },
-      });
+      const res = await api.post("/ai/materials/upload", formData);
 
       const mat = res.data.material;
       setMaterials((prev) => [mat, ...prev]);
@@ -286,6 +350,21 @@ const AIStudyAssistant = () => {
       );
     } finally {
       setUploadingPdf(false);
+    }
+  };
+
+  const handlePdfUpload = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    await uploadPdfFile(file);
+  };
+
+  const handleComposerDrop = async (event) => {
+    event.preventDefault();
+    setDragActive(false);
+    const file = event.dataTransfer?.files?.[0];
+    if (file) {
+      await uploadPdfFile(file);
     }
   };
 
@@ -324,6 +403,7 @@ const AIStudyAssistant = () => {
     if (streaming) return;
 
     setErrorBanner("");
+    setLastFailedRequest(null);
     const effectiveMode = overrideMode || mode;
     if (overrideMode) setMode(overrideMode);
     if (!regenerate && !overridePrompt) setPromptInput("");
@@ -393,44 +473,53 @@ const AIStudyAssistant = () => {
       let buffer = "";
       let accumulated = "";
 
+      const processSseEvent = (rawEvent) => {
+        const dataLines = rawEvent
+          .split(/\r?\n/)
+          .filter((line) => line.startsWith("data:"))
+          .map((line) => line.slice(5).trim());
+        if (!dataLines.length) return;
+        const payload = JSON.parse(dataLines.join("\n"));
+
+        if (payload.type === "meta") {
+          setActiveConversationId(payload.conversationId);
+          if (payload.userMessage && optimisticId) {
+            setMessages((prev) =>
+              prev.map((m) => (m._id === optimisticId ? payload.userMessage : m))
+            );
+          }
+        } else if (payload.type === "delta") {
+          accumulated += payload.content || "";
+          setStreamingDraft(accumulated);
+        } else if (payload.type === "done") {
+          setStreamingDraft("");
+          if (payload.assistantMessage) {
+            setMessages((prev) => [...prev, payload.assistantMessage]);
+          }
+          loadWorkspace(1, false);
+        } else if (payload.type === "error") {
+          throw new Error(
+            payload.status
+              ? `HTTP ${payload.status}: ${payload.message}`
+              : payload.message || "AI streaming failed"
+          );
+        }
+      };
+
       while (true) {
         const { value, done } = await reader.read();
         if (done) break;
         buffer += decoder.decode(value, { stream: true });
-        const events = buffer.split("\n\n");
+        const events = buffer.split(/\r?\n\r?\n/);
         buffer = events.pop() || "";
 
         for (const rawEvent of events) {
-          const dataLine = rawEvent
-            .split("\n")
-            .find((line) => line.startsWith("data:"));
-          if (!dataLine) continue;
-          const payload = JSON.parse(dataLine.slice(5).trim());
-
-          if (payload.type === "meta") {
-            setActiveConversationId(payload.conversationId);
-            if (payload.userMessage && optimisticId) {
-              setMessages((prev) =>
-                prev.map((m) => (m._id === optimisticId ? payload.userMessage : m))
-              );
-            }
-          } else if (payload.type === "delta") {
-            accumulated += payload.content || "";
-            setStreamingDraft(accumulated);
-          } else if (payload.type === "done") {
-            setStreamingDraft("");
-            if (payload.assistantMessage) {
-              setMessages((prev) => [...prev, payload.assistantMessage]);
-            }
-            loadWorkspace(1, false);
-          } else if (payload.type === "error") {
-            throw new Error(
-              payload.status
-                ? `HTTP ${payload.status}: ${payload.message}`
-                : payload.message || "AI streaming failed"
-            );
-          }
+          processSseEvent(rawEvent);
         }
+      }
+
+      if (buffer.trim()) {
+        processSseEvent(buffer.trim());
       }
     } catch (err) {
       setStreamingDraft("");
@@ -441,6 +530,11 @@ const AIStudyAssistant = () => {
       if (err.name === "AbortError") {
         setErrorBanner("Generation stopped.");
       } else {
+        setLastFailedRequest({
+          overridePrompt: trimmed,
+          overrideMode: effectiveMode,
+          regenerate,
+        });
         setErrorBanner(err.message || "AI request failed. Please retry.");
       }
     } finally {
@@ -508,30 +602,50 @@ const AIStudyAssistant = () => {
           </div>
         )}
 
-        {errorBanner && (
-          <div className="dashboard-error" role="alert" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
-            <span>{errorBanner}</span>
-            <div style={{ display: "flex", gap: 8 }}>
-              {canRegenerate && (
+        <AnimatePresence>
+          {errorBanner && (
+            <motion.div
+              className="dashboard-error"
+              role="alert"
+              initial={{ opacity: 0, y: -8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.2 }}
+              style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}
+            >
+              <span>{errorBanner}</span>
+              <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
+                {(lastFailedRequest || canRegenerate) && (
+                  <button
+                    type="button"
+                    className="view-button"
+                    onClick={() => {
+                      if (lastFailedRequest) {
+                        sendMessage(lastFailedRequest);
+                      } else {
+                        sendMessage({ regenerate: true });
+                      }
+                    }}
+                  >
+                    <RefreshCw size={14} aria-hidden="true" />
+                    <span>Retry</span>
+                  </button>
+                )}
                 <button
                   type="button"
-                  className="view-button"
-                  onClick={() => sendMessage({ regenerate: true })}
+                  className="ai-icon-action"
+                  onClick={() => {
+                    setErrorBanner("");
+                    setLastFailedRequest(null);
+                  }}
+                  aria-label="Dismiss error"
                 >
-                  <RefreshCw size={14} /> Retry
+                  <X size={16} aria-hidden="true" />
                 </button>
-              )}
-              <button
-                type="button"
-                className="ai-icon-action"
-                onClick={() => setErrorBanner("")}
-                aria-label="Dismiss error"
-              >
-                <X size={16} />
-              </button>
-            </div>
-          </div>
-        )}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         <div
           className={`ai-sidebar-backdrop${mobileSidebarOpen ? " is-open" : ""}`}
@@ -539,7 +653,7 @@ const AIStudyAssistant = () => {
         />
 
         <div className="ai-layout-shell">
-          {/* SIDEBAR: NEW CHAT, PDF STUDY MATERIALS, HISTORY */}
+          {/* SIDEBAR: NEW CHAT, CHAT HISTORY (FIRST), PDF LIBRARY */}
           <aside
             className={`ai-sidebar-panel${mobileSidebarOpen ? " is-open" : ""}`}
             aria-label="AI Study History and PDF Materials"
@@ -565,8 +679,70 @@ const AIStudyAssistant = () => {
               )}
             </div>
 
-            {/* STUDY PDF MATERIALS */}
-            <div className="ai-sidebar-section">
+            {/* CHAT HISTORY */}
+            <div className="ai-sidebar-section" style={{ flex: 1 }}>
+              <div className="ai-sidebar-section-title">
+                <span>Chat History ({conversations.length})</span>
+                <History size={14} />
+              </div>
+
+              <div className="ai-scroll-list ai-history-scroll" data-lenis-prevent>
+                {conversations.length === 0 ? (
+                  <small style={{ color: "var(--color-text-secondary)" }}>
+                    Your past AI study sessions will appear here automatically.
+                  </small>
+                ) : (
+                  conversations.map((conv) => (
+                    <div
+                      key={conv._id}
+                      role="button"
+                      tabIndex={0}
+                      className={`ai-list-item${
+                        activeConversationId === conv._id ? " is-active" : ""
+                      }`}
+                      onClick={() => openConversation(conv._id)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          openConversation(conv._id);
+                        }
+                      }}
+                    >
+                      <div className="ai-list-item-main">
+                        <span className="ai-list-item-title">{conv.title}</span>
+                        <span className="ai-list-item-meta">
+                          <span>{String(conv.language || "en").toUpperCase()}</span>
+                          {conv.documentId?.originalName && (
+                            <span>· PDF</span>
+                          )}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        className="ai-icon-action"
+                        aria-label={`Delete conversation ${conv.title}`}
+                        onClick={(e) => handleDeleteConversation(conv._id, e)}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  ))
+                )}
+
+                {pagination.page < pagination.totalPages && (
+                  <button
+                    type="button"
+                    className="ai-toolbar-btn"
+                    onClick={() => loadWorkspace(pagination.page + 1, true)}
+                  >
+                    Load older chats
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* STUDY PDF LIBRARY */}
+            <div className="ai-sidebar-section ai-sidebar-materials-box">
               <div className="ai-sidebar-section-title">
                 <span>PDF Study Notes ({materials.length})</span>
                 <button
@@ -580,7 +756,7 @@ const AIStudyAssistant = () => {
                   ) : (
                     <FileUp size={13} />
                   )}
-                  <span>{uploadingPdf ? "Uploading..." : "Upload PDF"}</span>
+                  <span>{uploadingPdf ? "Uploading..." : "Upload"}</span>
                 </button>
                 <input
                   ref={fileInputRef}
@@ -593,8 +769,8 @@ const AIStudyAssistant = () => {
 
               <div className="ai-scroll-list" data-lenis-prevent>
                 {materials.length === 0 ? (
-                  <small style={{ color: "var(--text-secondary, #64748b)" }}>
-                    Upload a lecture or practical PDF (max 10 MB) to summarize or quiz from it.
+                  <small style={{ color: "var(--color-text-secondary)" }}>
+                    Attach a study PDF below in chat or upload it here (max 10 MB).
                   </small>
                 ) : (
                   materials.map((mat) => {
@@ -649,72 +825,19 @@ const AIStudyAssistant = () => {
                 )}
               </div>
             </div>
-
-            {/* CHAT HISTORY */}
-            <div className="ai-sidebar-section" style={{ flex: 1 }}>
-              <div className="ai-sidebar-section-title">
-                <span>Chat History ({conversations.length})</span>
-                <History size={14} />
-              </div>
-
-              <div className="ai-scroll-list ai-history-scroll" data-lenis-prevent>
-                {conversations.length === 0 ? (
-                  <small style={{ color: "var(--text-secondary, #64748b)" }}>
-                    Your past AI study sessions will appear here automatically.
-                  </small>
-                ) : (
-                  conversations.map((conv) => (
-                    <div
-                      key={conv._id}
-                      role="button"
-                      tabIndex={0}
-                      className={`ai-list-item${
-                        activeConversationId === conv._id ? " is-active" : ""
-                      }`}
-                      onClick={() => openConversation(conv._id)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" || e.key === " ") {
-                          e.preventDefault();
-                          openConversation(conv._id);
-                        }
-                      }}
-                    >
-                      <div className="ai-list-item-main">
-                        <span className="ai-list-item-title">{conv.title}</span>
-                        <span className="ai-list-item-meta">
-                          <span>{String(conv.language || "en").toUpperCase()}</span>
-                          {conv.documentId?.originalName && (
-                            <span>· PDF</span>
-                          )}
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        className="ai-icon-action"
-                        aria-label={`Delete conversation ${conv.title}`}
-                        onClick={(e) => handleDeleteConversation(conv._id, e)}
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
-                  ))
-                )}
-
-                {pagination.page < pagination.totalPages && (
-                  <button
-                    type="button"
-                    className="ai-toolbar-btn"
-                    onClick={() => loadWorkspace(pagination.page + 1, true)}
-                  >
-                    Load older chats
-                  </button>
-                )}
-              </div>
-            </div>
           </aside>
 
           {/* MAIN CHAT CONSOLE */}
-          <section className="ai-chat-card" aria-label="AI Study Chat Console">
+          <section
+            className="ai-chat-card"
+            aria-label="AI Study Chat Console"
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDragActive(true);
+            }}
+            onDragLeave={() => setDragActive(false)}
+            onDrop={handleComposerDrop}
+          >
             <div className="ai-chat-toolbar">
               <div className="ai-toolbar-group">
                 <button
@@ -785,112 +908,116 @@ const AIStudyAssistant = () => {
             </div>
 
             <div className="ai-messages-viewport" data-lenis-prevent>
-              {messages.length === 0 && !streamingDraft ? (
-                <div className="ai-empty-stage">
-                  <Sparkles size={34} color="#2563eb" />
-                  <h3>Ask Anything About Your Lab Subjects or Study PDFs</h3>
-                  <p>
-                    Get step-by-step help with HTML/CSS/JS, React/MERN, Python, DBMS/SQL,
-                    PL/SQL, Java, Data Structures, debugging code errors, revision notes,
-                    and MCQ preparation in English, Gujarati, or Hindi.
-                  </p>
+              <div className="ai-messages-inner">
+                {messages.length === 0 && !streamingDraft ? (
+                  <div className="ai-empty-stage">
+                    <div className="ai-empty-orb" aria-hidden="true">
+                      <Sparkles size={26} />
+                    </div>
+                    <h3>What can I help you learn today?</h3>
+                    <p>
+                      Ask anything about HTML/CSS/JS, React/MERN, Python, DBMS/SQL,
+                      PL/SQL, Java, or Data Structures — or upload a PDF directly in
+                      the message bar below to summarize, create notes, or practice MCQs.
+                    </p>
 
-                  <div className="ai-starter-grid">
-                    {QUICK_STARTERS.map((starter) => (
-                      <button
-                        key={starter.label}
-                        type="button"
-                        className="ai-starter-chip"
-                        onClick={() =>
-                          sendMessage({
-                            overridePrompt: starter.prompt,
-                            overrideMode: starter.mode,
-                          })
-                        }
-                      >
-                        <strong>{starter.label}</strong>
-                      </button>
-                    ))}
+                    <div className="ai-starter-grid">
+                      {QUICK_STARTERS.map((starter) => (
+                        <button
+                          key={starter.label}
+                          type="button"
+                          className="ai-starter-chip"
+                          onClick={() =>
+                            sendMessage({
+                              overridePrompt: starter.prompt,
+                              overrideMode: starter.mode,
+                            })
+                          }
+                        >
+                          <strong>{starter.label}</strong>
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                </div>
-              ) : (
-                <>
-                  {messages.map((msg, idx) => {
-                    const isUserMsg = msg.role === "user";
-                    const isLastAssistant =
-                      !isUserMsg && idx === messages.length - 1;
-                    const msgKey = msg._id || `msg-${idx}`;
+                ) : (
+                  <>
+                    {messages.map((msg, idx) => {
+                      const isUserMsg = msg.role === "user";
+                      const isLastAssistant =
+                        !isUserMsg && idx === messages.length - 1;
+                      const msgKey = msg._id || `msg-${idx}`;
 
-                    return (
-                      <div
-                        key={msgKey}
-                        className={`ai-msg-row${isUserMsg ? " is-user" : ""}`}
-                      >
-                        <div className={`ai-msg-avatar ${isUserMsg ? "is-user" : "is-ai"}`}>
-                          {isUserMsg ? <UserIcon size={16} /> : <Bot size={17} />}
-                        </div>
-                        <div className="ai-msg-bubble">
-                          {isUserMsg ? (
-                            <p style={{ margin: 0, whiteSpace: "pre-wrap" }}>{msg.content}</p>
-                          ) : (
-                            renderFormattedMessage(
-                              msg.content,
-                              copiedId,
-                              copyText
-                            )
-                          )}
+                      return (
+                        <div
+                          key={msgKey}
+                          className={`ai-msg-row${isUserMsg ? " is-user" : ""}`}
+                        >
+                          <div className={`ai-msg-avatar ${isUserMsg ? "is-user" : "is-ai"}`}>
+                            {isUserMsg ? <UserIcon size={16} /> : <Bot size={17} />}
+                          </div>
+                          <div className="ai-msg-bubble">
+                            {isUserMsg ? (
+                              <p style={{ margin: 0, whiteSpace: "pre-wrap" }}>{msg.content}</p>
+                            ) : (
+                              renderFormattedMessage(
+                                msg.content,
+                                copiedId,
+                                copyText
+                              )
+                            )}
 
-                          {!isUserMsg && (
-                            <div className="ai-msg-actions">
-                              <button
-                                type="button"
-                                className="ai-msg-action-btn"
-                                onClick={() => copyText(msg.content, msgKey)}
-                              >
-                                {copiedId === msgKey ? <Check size={12} /> : <Copy size={12} />}
-                                <span>{copiedId === msgKey ? "Copied" : "Copy Response"}</span>
-                              </button>
-                              {isLastAssistant && canRegenerate && (
+                            {!isUserMsg && (
+                              <div className="ai-msg-actions">
                                 <button
                                   type="button"
                                   className="ai-msg-action-btn"
-                                  onClick={() => sendMessage({ regenerate: true })}
+                                  onClick={() => copyText(msg.content, msgKey)}
                                 >
-                                  <RefreshCw size={12} />
-                                  <span>Regenerate</span>
+                                  {copiedId === msgKey ? <Check size={12} /> : <Copy size={12} />}
+                                  <span>{copiedId === msgKey ? "Copied" : "Copy Response"}</span>
                                 </button>
-                              )}
+                                {isLastAssistant && canRegenerate && (
+                                  <button
+                                    type="button"
+                                    className="ai-msg-action-btn"
+                                    onClick={() => sendMessage({ regenerate: true })}
+                                  >
+                                    <RefreshCw size={12} />
+                                    <span>Regenerate</span>
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+
+                    {(streaming || streamingDraft) && (
+                      <div className="ai-msg-row">
+                        <div className="ai-msg-avatar is-ai">
+                          <Bot size={17} />
+                        </div>
+                        <div className="ai-msg-bubble">
+                          {streamingDraft ? (
+                            renderFormattedMessage(streamingDraft, copiedId, copyText)
+                          ) : (
+                            <div className="ai-typing-row">
+                              <div className="ai-typing-dots">
+                                <span />
+                                <span />
+                                <span />
+                              </div>
+                              <span>Thinking...</span>
                             </div>
                           )}
                         </div>
                       </div>
-                    );
-                  })}
-
-                  {(streaming || streamingDraft) && (
-                    <div className="ai-msg-row">
-                      <div className="ai-msg-avatar is-ai">
-                        <Bot size={17} />
-                      </div>
-                      <div className="ai-msg-bubble">
-                        {streamingDraft ? (
-                          renderFormattedMessage(streamingDraft, copiedId, copyText)
-                        ) : (
-                          <div className="ai-typing-row">
-                            <div className="ai-typing-dots">
-                              <span />
-                              <span />
-                              <span />
-                            </div>
-                            <span>Thinking...</span>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  )}
-                </>
-              )}
-              <div ref={messagesEndRef} />
+                    )}
+                  </>
+                )}
+                <div ref={messagesEndRef} />
+              </div>
             </div>
 
             <form
@@ -900,66 +1027,73 @@ const AIStudyAssistant = () => {
                 sendMessage();
               }}
             >
-              {selectedMaterial && (
-                <div className="ai-attached-doc-bar">
-                  <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                    <Paperclip size={14} color="#0d9488" />
-                    <strong>{selectedMaterial.originalName}</strong>
-                    <span
-                      className={`ai-doc-badge ${
-                        selectedMaterial.extractionStatus === "ready"
-                          ? "is-ready"
-                          : "is-warn"
-                      }`}
-                    >
-                      {selectedMaterial.extractionStatus === "ready"
-                        ? `${selectedMaterial.pageCount} page(s) ready`
-                        : "OCR Required"}
-                    </span>
-                  </div>
-
-                  {selectedMaterial.extractionStatus === "ready" && (
-                    <div className="ai-pdf-actions-strip">
-                      {[
-                        { label: "Summarize PDF", prompt: "Summarize the key concepts from this uploaded PDF clearly." },
-                        { label: "Important Questions", prompt: "List important exam and viva questions covered in this PDF." },
-                        { label: "Generate MCQs", prompt: "Create 5 multiple-choice questions with answers and explanations based strictly on this PDF.", m: "mcq" },
-                        { label: "Revision Notes", prompt: "Generate structured bullet-point revision notes from this PDF.", m: "notes" },
-                      ].map((action) => (
-                        <button
-                          key={action.label}
-                          type="button"
-                          className="ai-pdf-pill-btn"
-                          onClick={() =>
-                            sendMessage({
-                              overridePrompt: action.prompt,
-                              overrideMode: action.m || "pdf",
-                            })
-                          }
-                        >
-                          {action.label}
-                        </button>
-                      ))}
+              <div
+                className={`ai-chatgpt-composer-shell${dragActive ? " is-drag-over" : ""}`}
+              >
+                {selectedMaterial && (
+                  <div className="ai-attached-doc-bar">
+                    <div className="ai-attached-doc-info">
+                      <Paperclip size={14} color="#0d9488" />
+                      <strong>{selectedMaterial.originalName}</strong>
+                      <span
+                        className={`ai-doc-badge ${
+                          selectedMaterial.extractionStatus === "ready"
+                            ? "is-ready"
+                            : "is-warn"
+                        }`}
+                      >
+                        {selectedMaterial.extractionStatus === "ready"
+                          ? `${selectedMaterial.pageCount} page(s) ready`
+                          : "OCR Required"}
+                      </span>
                     </div>
-                  )}
 
-                  <button
-                    type="button"
-                    className="ai-icon-action"
-                    onClick={() => setSelectedMaterialId("")}
-                    aria-label="Detach study PDF"
-                  >
-                    <X size={14} />
-                  </button>
-                </div>
-              )}
+                    {selectedMaterial.extractionStatus === "ready" && (
+                      <div className="ai-pdf-actions-strip">
+                        {[
+                          { label: "Summarize PDF", prompt: "Summarize the key concepts from this uploaded PDF clearly." },
+                          { label: "Important Questions", prompt: "List important exam and viva questions covered in this PDF." },
+                          { label: "Generate MCQs", prompt: "Create 5 multiple-choice questions with answers and explanations based strictly on this PDF.", m: "mcq" },
+                          { label: "Revision Notes", prompt: "Generate structured bullet-point revision notes from this PDF.", m: "notes" },
+                        ].map((action) => (
+                          <button
+                            key={action.label}
+                            type="button"
+                            className="ai-pdf-pill-btn"
+                            onClick={() =>
+                              sendMessage({
+                                overridePrompt: action.prompt,
+                                overrideMode: action.m || "pdf",
+                              })
+                            }
+                          >
+                            {action.label}
+                          </button>
+                        ))}
+                      </div>
+                    )}
 
-              <div className="ai-composer-row">
+                    <button
+                      type="button"
+                      className="ai-icon-action"
+                      onClick={() => setSelectedMaterialId("")}
+                      aria-label="Detach study PDF"
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
+                )}
+
                 <textarea
                   className="ai-composer-textarea"
-                  placeholder="Ask a programming, lab, MCQ, or PDF study question... (Enter to send, Shift+Enter for new line)"
+                  placeholder={
+                    dragActive
+                      ? "Drop your study PDF here to attach..."
+                      : "Message AI Study Assistant... (Upload or drop PDF below · Enter to send)"
+                  }
                   value={promptInput}
                   maxLength={4000}
+                  rows={2}
                   onChange={(e) => setPromptInput(e.target.value)}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" && !e.shiftKey) {
@@ -968,29 +1102,67 @@ const AIStudyAssistant = () => {
                     }
                   }}
                 />
-                {streaming ? (
-                  <button
-                    type="button"
-                    className="ai-send-btn ai-stop-btn"
-                    onClick={stopGeneration}
-                  >
-                    <Square size={15} />
-                    <span>Stop</span>
-                  </button>
-                ) : (
-                  <button
-                    type="submit"
-                    className="ai-send-btn"
-                    disabled={!promptInput.trim()}
-                  >
-                    <Send size={15} />
-                    <span>Send</span>
-                  </button>
-                )}
-              </div>
-              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11.5, color: "var(--text-secondary, #64748b)" }}>
-                <span>Guided explanations &amp; study notes · Per-user isolated history</span>
-                <span>{promptInput.length}/4000</span>
+
+                <div className="ai-composer-footer-bar">
+                  <div className="ai-composer-tools-left">
+                    <button
+                      type="button"
+                      className="ai-composer-attach-btn"
+                      onClick={() => fileInputRef.current?.click()}
+                      disabled={uploadingPdf || streaming}
+                      title="Upload PDF study notes (max 10 MB)"
+                    >
+                      {uploadingPdf ? (
+                        <LoaderCircle size={15} className="working-icon-animation" />
+                      ) : (
+                        <Plus size={15} />
+                      )}
+                      <Paperclip size={14} aria-hidden="true" />
+                      <span>{uploadingPdf ? "Uploading PDF..." : "Upload PDF"}</span>
+                    </button>
+
+                    {materials.length > 0 && (
+                      <select
+                        aria-label="Attach saved study PDF"
+                        className="ai-composer-doc-select"
+                        value={selectedMaterialId}
+                        onChange={(e) => {
+                          setSelectedMaterialId(e.target.value);
+                          if (e.target.value && mode === "general") setMode("pdf");
+                        }}
+                      >
+                        <option value="">Attach saved PDF ({materials.length})...</option>
+                        {materials.map((mat) => (
+                          <option key={mat._id} value={mat._id}>
+                            {mat.originalName} ({mat.pageCount || 0}p)
+                          </option>
+                        ))}
+                      </select>
+                    )}
+
+                    <span className="ai-char-count">{promptInput.length}/4000</span>
+                  </div>
+
+                  {streaming ? (
+                    <button
+                      type="button"
+                      className="ai-send-btn ai-stop-btn"
+                      onClick={stopGeneration}
+                    >
+                      <Square size={14} />
+                      <span>Stop</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="submit"
+                      className="ai-send-btn"
+                      disabled={!promptInput.trim()}
+                    >
+                      <Send size={15} />
+                      <span>Send</span>
+                    </button>
+                  )}
+                </div>
               </div>
             </form>
           </section>

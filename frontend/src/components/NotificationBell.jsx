@@ -1,18 +1,22 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
+  Award,
   Bell,
+  BookOpen,
   CheckCheck,
-  X,
+  CheckCircle2,
   ChevronRight,
   ClipboardList,
-  BookOpen,
-  FileCheck2,
-  Award,
   Clock,
+  FileCheck2,
+  GraduationCap,
+  X,
 } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 import api from "../api/axios";
 import { useAuth } from "../context/AuthContext";
+import { MotionModal } from "./MotionPrimitives";
 
 const getItems = (payload) => {
   if (Array.isArray(payload)) return payload;
@@ -33,12 +37,12 @@ const TYPE_META = {
   marks: { label: "Reviewed", Icon: Award },
   feedback: { label: "Feedback", Icon: Award },
   deadline: { label: "Deadline", Icon: Clock },
+  syllabus: { label: "Syllabus", Icon: GraduationCap },
+  completion: { label: "Completed", Icon: CheckCircle2 },
+  general: { label: "Syllabus", Icon: GraduationCap },
   system: { label: "System", Icon: Bell },
 };
 
-/**
- * Resolves the safe internal route and target section anchor for a notification.
- */
 const resolveNotificationTarget = (item, userRole = "student") => {
   const role = String(userRole || "student").toLowerCase();
   const type = String(item?.type || "system").toLowerCase();
@@ -57,6 +61,19 @@ const resolveNotificationTarget = (item, userRole = "student") => {
           : role === "admin"
             ? "/admin"
             : "/student/quizzes";
+    } else if (
+      type === "syllabus" ||
+      type === "completion" ||
+      type === "general" ||
+      titleText.includes("syllabus") ||
+      titleText.includes("module")
+    ) {
+      pathname =
+        role === "faculty"
+          ? "/faculty"
+          : role === "admin"
+            ? "/admin"
+            : "/student/learning";
     } else if (role === "faculty") {
       pathname = "/faculty";
     } else if (role === "admin") {
@@ -71,6 +88,12 @@ const resolveNotificationTarget = (item, userRole = "student") => {
       section = "available-tests";
     } else if (pathname === "/student") {
       if (
+        type === "syllabus" ||
+        type === "completion" ||
+        type === "general"
+      ) {
+        section = "assigned-syllabi";
+      } else if (
         type === "marks" ||
         type === "feedback" ||
         type === "submission" ||
@@ -83,13 +106,24 @@ const resolveNotificationTarget = (item, userRole = "student") => {
         section = "available-practicals";
       }
     } else if (pathname === "/faculty") {
-      if (type === "submission" || titleText.includes("submission")) {
+      if (type === "completion" || titleText.includes("completed")) {
+        section = "reading-analytics";
+      } else if (
+        type === "syllabus" ||
+        type === "general" ||
+        titleText.includes("syllabus") ||
+        titleText.includes("module")
+      ) {
+        section = "syllabus-management";
+      } else if (type === "submission" || titleText.includes("submission")) {
         section = "student-submissions";
       } else {
         section = "practical-assignments";
       }
     } else if (pathname === "/admin") {
       if (type === "quiz") section = "mcq-results";
+      else if (type === "completion" || titleText.includes("completed")) section = "reading-analytics";
+      else if (type === "syllabus" || type === "general") section = "syllabus-management";
       else if (type === "submission" || type === "marks") section = "submission-overview";
       else if (type === "practical" || type === "deadline") section = "practical-assignments";
       else section = "dashboard-overview";
@@ -125,14 +159,22 @@ const NotificationBell = () => {
   };
 
   useEffect(() => {
+    if (!user) return undefined;
     loadNotifications();
+    const handleRefresh = () => {
+      loadNotifications();
+    };
+    window.addEventListener("slwm:refresh-notifications", handleRefresh);
     const interval = setInterval(loadNotifications, 30000);
-    return () => clearInterval(interval);
-  }, []);
+    return () => {
+      window.removeEventListener("slwm:refresh-notifications", handleRefresh);
+      clearInterval(interval);
+    };
+  }, [user]);
 
   useEffect(() => {
-    if (open) loadNotifications();
-  }, [open]);
+    if (open && user) loadNotifications();
+  }, [open, user]);
 
   useEffect(() => {
     const updatePosition = () => {
@@ -217,12 +259,7 @@ const NotificationBell = () => {
   const markAllRead = async () => {
     if (!unreadCount) return;
     try {
-      try {
-        await api.patch("/notifications/mark-all-read");
-      } catch (firstError) {
-        if (firstError.response?.status !== 404) throw firstError;
-        await api.patch("/notifications/read-all");
-      }
+      await api.patch("/notifications/read-all");
       setItems((current) =>
         current.map((item) => ({
           ...item,
@@ -249,128 +286,152 @@ const NotificationBell = () => {
         className="notification-bell-button"
         aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ""}`}
         aria-expanded={open}
+        title="Notifications"
         onClick={() => setOpen((value) => !value)}
       >
-        <Bell size={19} />
+        <Bell size={18} strokeWidth={2} aria-hidden="true" />
         {unreadCount > 0 && (
-          <span className="notification-count">{unreadCount > 99 ? "99+" : unreadCount}</span>
+          <motion.span
+            className="notification-count"
+            initial={{ scale: 0.7 }}
+            animate={{ scale: 1 }}
+            transition={{ type: "spring", stiffness: 450, damping: 20 }}
+          >
+            {unreadCount > 99 ? "99+" : unreadCount}
+          </motion.span>
         )}
       </button>
 
-      {open && (
-        <section
-          className="notification-dropdown"
-          aria-label="Notifications"
-          style={mobileTop !== null ? { top: `${mobileTop}px` } : undefined}
-        >
-          <div className="notification-header">
-            <div className="notification-header-title">
-              <h3>Notifications</h3>
-              <p>{unreadCount} unread</p>
-            </div>
-            <div className="notification-header-actions">
-              <button
-                type="button"
-                className="notification-mark-all"
-                disabled={!unreadCount || loading}
-                onClick={markAllRead}
-              >
-                <CheckCheck size={14} />
-                <span>Mark all</span>
-              </button>
-              <button
-                type="button"
-                className="notification-close-btn"
-                aria-label="Close notifications"
-                onClick={() => setOpen(false)}
-              >
-                <X size={16} />
-              </button>
-            </div>
-          </div>
-
-          {error && <p className="notification-error">{error}</p>}
-
-          <div className="notification-list" data-lenis-prevent>
-            {loading && items.length === 0 ? (
-              <div className="notification-empty">
-                <p>Loading notifications…</p>
+      <AnimatePresence>
+        {open && (
+          <motion.section
+            className="notification-dropdown"
+            aria-label="Notifications"
+            style={mobileTop !== null ? { top: `${mobileTop}px` } : undefined}
+            initial={{ opacity: 0, y: -8, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -6, scale: 0.96 }}
+            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+          >
+            <div className="notification-header">
+              <div className="notification-header-title">
+                <h3>Notifications</h3>
+                <p>{unreadCount} unread</p>
               </div>
-            ) : items.length > 0 ? (
-              items.map((item) => {
-                const id = item._id || item.id || `${item.title}-${item.createdAt}`;
-                const unread = isUnread(item);
-                const typeKey = String(item.type || "system").toLowerCase();
-                const meta = TYPE_META[typeKey] || TYPE_META.system;
-                const IconComponent = meta.Icon;
+              <div className="notification-header-actions">
+                <button
+                  type="button"
+                  className="notification-mark-all"
+                  disabled={!unreadCount || loading}
+                  onClick={markAllRead}
+                  title="Mark all as read"
+                >
+                  <CheckCheck size={14} aria-hidden="true" />
+                  <span>Mark all</span>
+                </button>
+                <button
+                  type="button"
+                  className="notification-close-btn"
+                  aria-label="Close notifications"
+                  title="Close"
+                  onClick={() => setOpen(false)}
+                >
+                  <X size={16} aria-hidden="true" />
+                </button>
+              </div>
+            </div>
 
-                return (
-                  <button
-                    type="button"
-                    key={id}
-                    className={`notification-item${unread ? " unread" : ""}`}
-                    onClick={() => handleNotificationClick(item)}
-                  >
-                    <span className="notification-item-icon" aria-hidden="true">
-                      <IconComponent size={16} />
-                    </span>
+            {error && <p className="notification-error">{error}</p>}
 
-                    <span className="notification-item-content">
-                      <span className="notification-item-top">
-                        <strong>{item.title || item.heading || "Notification"}</strong>
-                        <span className={`notification-type-tag ${typeKey}`}>{meta.label}</span>
+            <div className="notification-list" data-lenis-prevent>
+              {loading && items.length === 0 ? (
+                <div className="notification-empty">
+                  <p>Loading notifications...</p>
+                </div>
+              ) : items.length > 0 ? (
+                items.map((item) => {
+                  const id = item._id || item.id || `${item.title}-${item.createdAt}`;
+                  const unread = isUnread(item);
+                  const typeKey = String(item.type || "system").toLowerCase();
+                  const meta = TYPE_META[typeKey] || TYPE_META.system;
+                  const IconComponent = meta.Icon;
+
+                  return (
+                    <button
+                      type="button"
+                      key={id}
+                      className={`notification-item${unread ? " unread" : ""}`}
+                      onClick={() => handleNotificationClick(item)}
+                    >
+                      <span className="notification-item-icon" aria-hidden="true">
+                        <IconComponent size={16} />
                       </span>
-                      <span className="notification-message">
-                        {item.message || item.description || item.body || ""}
-                      </span>
-                      <span className="notification-item-meta">
-                        <small>{formatDate(item.createdAt || item.created_at)}</small>
-                        <span className="notification-open-hint">
-                          Open <ChevronRight size={13} />
+
+                      <span className="notification-item-content">
+                        <span className="notification-item-top">
+                          <strong>{item.title || item.heading || "Notification"}</strong>
+                          <span className={`notification-type-tag ${typeKey}`}>{meta.label}</span>
+                        </span>
+                        <span className="notification-message">
+                          {item.message || item.description || item.body || ""}
+                        </span>
+                        <span className="notification-item-meta">
+                          <small>{formatDate(item.createdAt || item.created_at)}</small>
+                          <span className="notification-open-hint">
+                            Open <ChevronRight size={13} aria-hidden="true" />
+                          </span>
                         </span>
                       </span>
-                    </span>
 
-                    {unread && (
-                      <span className="notification-dot" aria-label="Unread notification">
-                        <span />
-                      </span>
-                    )}
-                  </button>
-                );
-              })
-            ) : (
-              <div className="notification-empty">
-                <Bell size={24} />
-                <p>No notifications yet.</p>
-              </div>
-            )}
-          </div>
+                      {unread && (
+                        <span className="notification-dot" aria-label="Unread notification">
+                          <span />
+                        </span>
+                      )}
+                    </button>
+                  );
+                })
+              ) : (
+                <div className="notification-empty">
+                  <Bell size={24} aria-hidden="true" />
+                  <p>No notifications yet.</p>
+                </div>
+              )}
+            </div>
 
-          <div className="notification-footer">
-            <span>Click a task to open it</span>
-            <button
-              type="button"
-              className="notification-refresh-btn"
-              onClick={loadNotifications}
-              disabled={loading}
-            >
-              {loading ? "Refreshing..." : "Refresh"}
-            </button>
-          </div>
-        </section>
-      )}
+            <div className="notification-footer">
+              <span>Click a notification to open</span>
+              <button
+                type="button"
+                className="notification-refresh-btn"
+                onClick={loadNotifications}
+                disabled={loading}
+              >
+                {loading ? "Refreshing..." : "Refresh"}
+              </button>
+            </div>
+          </motion.section>
+        )}
+      </AnimatePresence>
 
-      {selectedTask && (
-        <div
-          className="admin-modal-backdrop"
-          data-lenis-prevent
-          role="dialog"
-          aria-modal="true"
-          onClick={() => setSelectedTask(null)}
-        >
-          <div className="admin-modal" data-lenis-prevent onClick={(e) => e.stopPropagation()}>
-            <h2>{selectedTask.title || "Notification"}</h2>
+      <MotionModal
+        open={Boolean(selectedTask)}
+        onClose={() => setSelectedTask(null)}
+        ariaLabel="Notification details"
+      >
+        {selectedTask && (
+          <>
+            <div className="admin-modal-header">
+              <h2>{selectedTask.title || "Notification"}</h2>
+              <button
+                type="button"
+                className="modal-close"
+                aria-label="Close"
+                onClick={() => setSelectedTask(null)}
+              >
+                <X size={18} />
+              </button>
+            </div>
             <p>{selectedTask.message || ""}</p>
             <small>{formatDate(selectedTask.createdAt || selectedTask.created_at)}</small>
             <div className="admin-modal-actions">
@@ -382,9 +443,9 @@ const NotificationBell = () => {
                 Close
               </button>
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </MotionModal>
     </div>
   );
 };

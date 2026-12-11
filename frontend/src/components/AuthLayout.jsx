@@ -1,32 +1,39 @@
-import { useEffect, useState } from "react";
-import { ShieldCheck, BookOpen, GraduationCap } from "lucide-react";
-import authHeroWebp from "../assets/backgrounds/auth-hero.webp";
-import authHeroJpg from "../assets/auth-hero.jpg";
+import {
+  Award,
+  BookOpen,
+  ClipboardCheck,
+  FileCheck2,
+  GraduationCap,
+  ShieldCheck,
+  Sparkles,
+} from "lucide-react";
+import { motion } from "motion/react";
+import siteLogo from "../assets/site-logo.png";
 import ThemeToggle from "./ThemeToggle";
 
-const SHOWCASE_SLIDES = [
+const SHOWCASE_HIGHLIGHTS = [
   {
+    icon: FileCheck2,
     badge: "Practical Management",
-    text: "Submit practical PDFs and lab output screenshots effortlessly while receiving structured faculty marks and feedback in real time.",
+    text: "Submit practical PDFs and output screenshots effortlessly with structured faculty marks and feedback.",
   },
   {
+    icon: ClipboardCheck,
     badge: "Online MCQ Examinations",
-    text: "Attempt timed MCQ assessments with automatic answer saving, live countdown timers, resume support, and instant score analytics.",
+    text: "Attempt timed assessments with automatic answer saving, countdown timers, and instant analytics.",
   },
   {
+    icon: Sparkles,
     badge: "AI Study Assistant",
-    text: "Learn MERN, Python, DBMS/SQL, PL/SQL, Java, and Data Structures step-by-step and summarize uploaded study PDFs in English, Gujarati, or Hindi.",
+    text: "Learn coding step-by-step and summarize uploaded study PDFs in English, Gujarati, or Hindi.",
   },
   {
+    icon: Award,
     badge: "QR-Verified Certificates",
-    text: "Download official completion certificates equipped with tamper-evident QR codes for instant online verification anywhere.",
+    text: "Download official completion certificates with tamper-evident QR verification anytime.",
   },
 ];
 
-/**
- * Shared split-screen layout for the authentication page,
- * pairing a visual campus showcase panel with a clean centered form panel.
- */
 const AuthLayout = ({
   heading,
   subtitle,
@@ -34,76 +41,48 @@ const AuthLayout = ({
   children,
   bottomStrip,
 }) => {
-  const [activeSlide, setActiveSlide] = useState(0);
-  const [heroSrc, setHeroSrc] = useState(authHeroWebp);
-
-  useEffect(() => {
-    const prefersReducedMotion =
-      typeof window !== "undefined" &&
-      window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
-
-    if (prefersReducedMotion) return undefined;
-
-    const timer = window.setInterval(() => {
-      setActiveSlide((prev) => (prev + 1) % SHOWCASE_SLIDES.length);
-    }, 5200);
-
-    return () => window.clearInterval(timer);
-  }, []);
-
-  const currentSlide = SHOWCASE_SLIDES[activeSlide];
-
   return (
     <div className="auth-page">
-      <div className="auth-shell">
-        {/* LEFT SHOWCASE PANEL */}
+      <motion.div
+        className="auth-shell"
+        initial={{ opacity: 0, y: 14 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
+      >
+        {/* LEFT BRAND & FEATURE SHOWCASE PANEL (NO HERO PHOTO) */}
         <aside className="auth-visual-panel" aria-label="System Highlights">
-          <img
-            src={heroSrc}
-            alt="University student working on laboratory coursework on a laptop"
-            className="auth-hero-image"
-            onError={() => {
-              if (heroSrc !== authHeroJpg) setHeroSrc(authHeroJpg);
-            }}
-          />
-          <div className="auth-visual-scrim" aria-hidden="true" />
+          <div className="auth-visual-glow" aria-hidden="true" />
 
-          <div className="auth-visual-badge">
-            <span className="auth-visual-dot" />
-            <span>Academic Lab &amp; MCQ Portal</span>
+          <div className="auth-showcase-top">
+            <div className="auth-visual-badge">
+              <span className="auth-visual-dot" />
+              <span>Academic Lab &amp; MCQ Portal</span>
+            </div>
+
+            <div className="auth-showcase-header">
+              <h2>Unified Laboratory &amp; Assessment Workspace</h2>
+              <p>
+                Manage practicals, timed MCQ examinations, faculty grading, QR
+                certificates, and guided study workflows in one place.
+              </p>
+            </div>
           </div>
 
-          <div className="auth-glass-card">
-            <div className="auth-glass-brand">
-              <span className="auth-glass-mark">SL</span>
-              <div className="auth-glass-brand-text">
-                <strong>Student Lab</strong>
-                <span>Work Management</span>
-              </div>
-              <span className="auth-glass-tag">{currentSlide.badge}</span>
-            </div>
-
-            <p className="auth-glass-copy">{currentSlide.text}</p>
-
-            <div
-              className="auth-carousel-dots"
-              role="tablist"
-              aria-label="Portal highlights"
-            >
-              {SHOWCASE_SLIDES.map((slide, index) => (
-                <button
-                  key={slide.badge}
-                  type="button"
-                  role="tab"
-                  aria-selected={activeSlide === index}
-                  aria-label={`View highlight: ${slide.badge}`}
-                  className={`auth-carousel-dot${
-                    activeSlide === index ? " is-active" : ""
-                  }`}
-                  onClick={() => setActiveSlide(index)}
-                />
-              ))}
-            </div>
+          <div className="auth-feature-list">
+            {SHOWCASE_HIGHLIGHTS.map((item) => {
+              const Icon = item.icon;
+              return (
+                <div key={item.badge} className="auth-feature-item">
+                  <span className="auth-feature-icon" aria-hidden="true">
+                    <Icon size={17} />
+                  </span>
+                  <div className="auth-feature-copy">
+                    <strong>{item.badge}</strong>
+                    <p>{item.text}</p>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </aside>
 
@@ -116,7 +95,7 @@ const AuthLayout = ({
           <div className="auth-form-inner">
             <div className="auth-brand-header">
               <span className="auth-logo-mark" aria-hidden="true">
-                SL
+                <img src={siteLogo} alt="" className="brand-logo-img" />
               </span>
               <span className="auth-logo-wordmark">
                 Student Lab <strong>Management</strong>
@@ -156,7 +135,7 @@ const AuthLayout = ({
             {bottomStrip}
           </div>
         </main>
-      </div>
+      </motion.div>
     </div>
   );
 };

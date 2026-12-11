@@ -17,7 +17,7 @@ const ThemeToggle = () => {
     try {
       localStorage.setItem(STORAGE_KEY, theme);
     } catch {
-      // Theme still works for the current page if storage is unavailable.
+      // Theme still works for the current session if storage is unavailable.
     }
   }, [theme]);
 
@@ -35,7 +35,11 @@ const ThemeToggle = () => {
       aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
       title={isDark ? "Switch to light mode" : "Switch to dark mode"}
     >
-      {isDark ? <Sun size={19} aria-hidden="true" /> : <Moon size={19} aria-hidden="true" />}
+      {isDark ? (
+        <Sun size={18} strokeWidth={2} aria-hidden="true" />
+      ) : (
+        <Moon size={18} strokeWidth={2} aria-hidden="true" />
+      )}
       <span className="theme-toggle-text">{isDark ? "Light" : "Dark"}</span>
     </button>
   );

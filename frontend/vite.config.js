@@ -17,8 +17,8 @@ export default defineConfig({
             return "vendor-export";
           }
           if (
-            normalized.includes("/node_modules/gsap") ||
-            normalized.includes("/node_modules/@gsap") ||
+            normalized.includes("/node_modules/motion") ||
+            normalized.includes("/node_modules/framer-motion") ||
             normalized.includes("/node_modules/lenis")
           ) {
             return "vendor-motion";
