@@ -16,6 +16,7 @@ import {
   FileText,
   GraduationCap,
   Mail,
+  MessageSquareText,
   Pencil,
   Plus,
   RefreshCw,
@@ -42,6 +43,7 @@ import AnimatedCounter from "../components/AnimatedCounter";
 import HeroBanner from "../components/HeroBanner";
 import DashboardVisualShowcase from "../components/DashboardVisualShowcase";
 import SyllabusManagerPanel from "../components/SyllabusManagerPanel";
+import MonthlyFeedbackAdminPanel from "../components/MonthlyFeedbackAdminPanel";
 import ProfilePhotoCard from "../components/ProfilePhotoCard";
 import UserAvatar from "../components/UserAvatar";
 import PhotoPreviewModal from "../components/PhotoPreviewModal";
@@ -1233,6 +1235,10 @@ const AdminDashboard = () => {
               <BarChart3 size={15} aria-hidden="true" />
               <span>Reading Analytics</span>
             </a>
+            <a href="#monthly-feedback" className="shortcut-pill-btn">
+              <MessageSquareText size={15} aria-hidden="true" />
+              <span>Monthly Feedback</span>
+            </a>
           </div>
         </section>
 
@@ -2411,6 +2417,13 @@ const AdminDashboard = () => {
         <SyllabusManagerPanel
           role="admin"
           subjects={subjects}
+          students={students}
+        />
+
+        {/* MONTHLY FEEDBACK FORM MANAGEMENT */}
+        <MonthlyFeedbackAdminPanel
+          subjects={subjects}
+          faculty={faculty}
           students={students}
         />
 

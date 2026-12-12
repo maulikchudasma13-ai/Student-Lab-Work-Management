@@ -12,6 +12,7 @@ import quizRoutes from "./routes/quizRoutes.js";
 import aiRoutes from "./routes/aiRoutes.js";
 import attendanceRoutes from "./routes/attendanceRoutes.js";
 import learningRoutes from "./routes/learningRoutes.js";
+import feedbackRoutes from "./routes/feedbackRoutes.js";
 import { getOpenRouterConfig } from "./services/openRouterService.js";
 
 const app = express();
@@ -97,6 +98,9 @@ app.use("/api/attendance", attendanceRoutes);
 
 // Syllabus Learning & Reading Tracking API
 app.use("/api/learning", learningRoutes);
+
+// Monthly Student Feedback Forms & Responses API
+app.use("/api/feedback", feedbackRoutes);
 
 // 404 handler for unknown API routes
 app.use("/api", (_req, res) => {

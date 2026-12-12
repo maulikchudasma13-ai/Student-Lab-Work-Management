@@ -38,6 +38,7 @@ const notificationSchema = new mongoose.Schema(
         "submission",
         "marks",
         "feedback",
+        "monthly_feedback",
         "deadline",
         "quiz",
         "syllabus",
@@ -53,6 +54,44 @@ const notificationSchema = new mongoose.Schema(
       type: String,
       trim: true,
       default: "",
+    },
+
+    // Optional structured metadata for rich notification rendering and direct deep-linking
+    metadata: {
+      feedbackFormId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "FeedbackForm",
+        default: null,
+      },
+      facultyName: {
+        type: String,
+        trim: true,
+        default: "",
+      },
+      subjectName: {
+        type: String,
+        trim: true,
+        default: "",
+      },
+      subjectCode: {
+        type: String,
+        trim: true,
+        default: "",
+      },
+      month: {
+        type: String,
+        trim: true,
+        default: "",
+      },
+      semester: {
+        type: String,
+        trim: true,
+        default: "",
+      },
+      deadline: {
+        type: Date,
+        default: null,
+      },
     },
 
     isRead: {

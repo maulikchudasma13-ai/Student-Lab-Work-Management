@@ -42,6 +42,7 @@ const ProfilePhotoCard = ({
   const [localPreviewUrl, setLocalPreviewUrl] = useState("");
   const [uploading, setUploading] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -81,8 +82,7 @@ const ProfilePhotoCard = ({
     }
   };
 
-  const handleFilePick = (event) => {
-    const file = event.target.files?.[0];
+  const processSelectedFile = (file) => {
     setError("");
     setMessage("");
 
@@ -102,6 +102,18 @@ const ProfilePhotoCard = ({
     const objectUrl = URL.createObjectURL(file);
     setSelectedFile(file);
     setLocalPreviewUrl(objectUrl);
+  };
+
+  const handleFilePick = (event) => {
+    processSelectedFile(event.target.files?.[0]);
+  };
+
+  const handleDropFile = (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setDragging(false);
+    if (uploading || deleting) return;
+    processSelectedFile(event.dataTransfer?.files?.[0]);
   };
 
   const applyServerUserUpdate = (serverUser) => {
@@ -330,13 +342,26 @@ const ProfilePhotoCard = ({
   );
 
   return (
-    <div className={`slwm-photo-card${compact ? " is-compact" : ""}`}>
+    <div
+      className={`slwm-photo-card${compact ? " is-compact" : ""}${
+        dragging ? " is-dragging" : ""
+      }`}
+      onDragOver={(e) => {
+        e.preventDefault();
+        if (!uploading && !deleting && !dragging) setDragging(true);
+      }}
+      onDragLeave={(e) => {
+        if (e.currentTarget.contains(e.relatedTarget)) return;
+        setDragging(false);
+      }}
+      onDrop={handleDropFile}
+    >
       <div className="slwm-photo-card-row">
         <div className="slwm-photo-avatar-wrap">
           <UserAvatar
             src={activePhotoSrc}
             name={effectiveUser?.name || "User"}
-            size={compact ? 64 : 88}
+            size={compact ? 64 : 84}
             showCameraBadge
             onClick={() => setPreviewModalOpen(true)}
             ariaLabel="Open larger profile photo preview"
@@ -367,6 +392,14 @@ const ProfilePhotoCard = ({
             <small className="slwm-photo-meta-line" title={metaLine}>
               {metaLine}
             </small>
+          )}
+          {selectedFile && (
+            <div className="slwm-photo-selected-pill">
+              <CheckCircle2 size={13} aria-hidden="true" />
+              <span>
+                {selectedFile.name} · {(selectedFile.size / 1024).toFixed(0)} KB
+              </span>
+            </div>
           )}
 
           <input

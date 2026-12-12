@@ -10,6 +10,7 @@ import AIStudyPromoCard from "../components/AIStudyPromoCard";
 import DashboardVisualShowcase from "../components/DashboardVisualShowcase";
 import QuickAttendancePanel from "../components/QuickAttendancePanel";
 import SyllabusManagerPanel from "../components/SyllabusManagerPanel";
+import FacultyFeedbackResultsPanel from "../components/FacultyFeedbackResultsPanel";
 import ProfilePhotoCard from "../components/ProfilePhotoCard";
 import UserAvatar from "../components/UserAvatar";
 import PhotoPreviewModal from "../components/PhotoPreviewModal";
@@ -31,6 +32,7 @@ import {
   GraduationCap,
   LoaderCircle,
   Mail,
+  MessageSquareText,
   Pencil,
   RefreshCw,
   Save,
@@ -1034,6 +1036,10 @@ const FacultyDashboard = () => {
               <BarChart3 size={15} aria-hidden="true" />
               <span>Reading Analytics</span>
             </a>
+            <a href="#faculty-feedback-results" className="shortcut-pill-btn">
+              <MessageSquareText size={15} aria-hidden="true" />
+              <span>Feedback Results</span>
+            </a>
             <a href="#my-profile-photo" className="shortcut-pill-btn">
               <Camera size={15} aria-hidden="true" />
               <span>My Photo</span>
@@ -1205,7 +1211,7 @@ const FacultyDashboard = () => {
                 Performance from your own MCQ tests. Pass rate uses the 50% threshold.
               </p>
             </div>
-            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+            <div className="practical-actions">
               <button
                 type="button"
                 className="view-button"
@@ -1384,6 +1390,9 @@ const FacultyDashboard = () => {
             Analytics includes only quizzes and results accessible to the signed-in faculty account. In-progress attempts are counted in Total Attempts but excluded from score, pass-rate, monthly completion and ranking calculations.
           </p>
         </section>
+
+        {/* MONTHLY STUDENT FEEDBACK RESULTS */}
+        <FacultyFeedbackResultsPanel />
 
         {/* ERROR MESSAGE */}
         {error && (

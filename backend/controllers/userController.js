@@ -9,6 +9,9 @@ import Attendance from "../models/Attendance.js";
 import Syllabus from "../models/Syllabus.js";
 import ModuleProgress from "../models/ModuleProgress.js";
 import ReadingSession from "../models/ReadingSession.js";
+import FeedbackForm from "../models/FeedbackForm.js";
+import FeedbackResponse from "../models/FeedbackResponse.js";
+import Notification from "../models/Notification.js";
 import bcrypt from "bcryptjs";
 import {
   deleteProfilePhotoAsset,
@@ -273,15 +276,16 @@ export const deleteFaculty = async (req, res) => {
       return res.status(404).json({ message: "Faculty not found" });
     }
 
-    const [subjectCount, practicalCount] = await Promise.all([
+    const [subjectCount, practicalCount, feedbackFormCount] = await Promise.all([
       Subject.countDocuments({ facultyId: id }),
       Practical.countDocuments({ facultyId: id }),
+      FeedbackForm.countDocuments({ facultyId: id }),
     ]);
 
-    if (subjectCount > 0 || practicalCount > 0) {
+    if (subjectCount > 0 || practicalCount > 0 || feedbackFormCount > 0) {
       return res.status(409).json({
         message:
-          "This faculty has assigned subjects or practicals. Reassign or remove them before deleting.",
+          "This faculty has assigned subjects, practicals, or feedback forms. Reassign or remove them before deleting.",
       });
     }
 
@@ -409,7 +413,7 @@ export const deleteStudent = async (req, res) => {
       });
     }
 
-    // Remove student from practical & syllabus assignment lists and wipe learning logs
+    // Remove student from assignments and clean up learning, feedback & notification records
     await Promise.all([
       Practical.updateMany(
         { assignedStudents: id },
@@ -419,6 +423,12 @@ export const deleteStudent = async (req, res) => {
         { assignedStudents: id },
         { $pull: { assignedStudents: id } }
       ),
+      FeedbackForm.updateMany(
+        { $or: [{ assignedStudents: id }, { notifiedStudentIds: id }] },
+        { $pull: { assignedStudents: id, notifiedStudentIds: id } }
+      ),
+      FeedbackResponse.deleteMany({ studentId: id }),
+      Notification.deleteMany({ recipient: id }),
       ModuleProgress.deleteMany({ studentId: id }),
       ReadingSession.deleteMany({ studentId: id }),
     ]);

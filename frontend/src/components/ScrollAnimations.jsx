@@ -4,33 +4,42 @@ import { ArrowUp } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import Lenis from "lenis";
 
+const REVEAL_SELECTOR =
+  ".dashboard-card, .stat-card, .visual-showcase-item, .slwm-photo-card.is-compact, .slwm-photo-user-tile, .practical-item, .quiz-test-card";
+
 /**
- * Provides smooth wheel scrolling via Lenis plus a Motion animated
- * floating scroll-to-top button that respects reduced-motion preferences.
+ * Provides smooth desktop wheel scrolling via Lenis, native touch momentum on
+ * mobile devices, alternating left/right GPU scroll-reveal effects, and a
+ * floating scroll-to-top button.
  */
 const ScrollAnimations = () => {
   const location = useLocation();
   const prefersReducedMotion = useReducedMotion();
   const [showBackToTop, setShowBackToTop] = useState(false);
 
+  // Desktop Lenis smooth scroll + modal lock sync + passive mobile scroll tracking
   useEffect(() => {
+    const isCoarsePointer =
+      typeof window !== "undefined" &&
+      Boolean(window.matchMedia?.("(pointer: coarse)")?.matches);
+
     const onNativeScroll = () => {
       const y = window.scrollY || document.documentElement.scrollTop || 0;
       setShowBackToTop(y > 320);
     };
 
-    if (prefersReducedMotion) {
+    if (prefersReducedMotion || isCoarsePointer) {
       onNativeScroll();
       window.addEventListener("scroll", onNativeScroll, { passive: true });
       return () => window.removeEventListener("scroll", onNativeScroll);
     }
 
     const lenis = new Lenis({
-      duration: 0.95,
+      lerp: 0.1,
+      duration: 0.85,
       easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
       smoothWheel: true,
-      wheelMultiplier: 0.95,
-      touchMultiplier: 1.3,
+      wheelMultiplier: 0.92,
     });
 
     window.__slwmLenis = lenis;
@@ -38,8 +47,22 @@ const ScrollAnimations = () => {
     const handleLenisScroll = (e) => {
       setShowBackToTop((e?.scroll ?? window.scrollY ?? 0) > 320);
     };
-
     lenis.on("scroll", handleLenisScroll);
+
+    const syncModalPause = () => {
+      if (document.documentElement.classList.contains("slwm-modal-open")) {
+        lenis.stop();
+      } else {
+        lenis.start();
+      }
+    };
+    syncModalPause();
+
+    const modalObserver = new MutationObserver(syncModalPause);
+    modalObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["class"],
+    });
 
     let rafId = 0;
     const raf = (time) => {
@@ -49,6 +72,7 @@ const ScrollAnimations = () => {
     rafId = window.requestAnimationFrame(raf);
 
     return () => {
+      modalObserver.disconnect();
       window.cancelAnimationFrame(rafId);
       lenis.off("scroll", handleLenisScroll);
       lenis.destroy();
@@ -57,6 +81,104 @@ const ScrollAnimations = () => {
       }
     };
   }, [prefersReducedMotion]);
+
+  // Directional Left & Right GPU Scroll Reveal across cards & grid items
+  useEffect(() => {
+    if (
+      prefersReducedMotion ||
+      typeof window === "undefined" ||
+      typeof IntersectionObserver === "undefined"
+    ) {
+      return undefined;
+    }
+
+    const observed = new WeakSet();
+    let sequenceCounter = 0;
+
+    const intersectionObserver = new IntersectionObserver(
+      (entries) => {
+        let batchStagger = 0;
+        for (const entry of entries) {
+          if (entry.isIntersecting || entry.boundingClientRect.bottom < 0) {
+            const delayMs = entry.isIntersecting ? Math.min(batchStagger * 55, 165) : 0;
+            if (entry.isIntersecting) batchStagger += 1;
+            entry.target.style.setProperty("--slwm-reveal-delay", `${delayMs}ms`);
+            entry.target.classList.add("slwm-reveal-visible");
+            entry.target.classList.remove(
+              "slwm-reveal-pending",
+              "slwm-reveal-left",
+              "slwm-reveal-right"
+            );
+            intersectionObserver.unobserve(entry.target);
+          }
+        }
+      },
+      {
+        root: null,
+        rootMargin: "0px 0px -18px 0px",
+        threshold: 0.04,
+      }
+    );
+
+    const registerElements = () => {
+      const viewportHeight = window.innerHeight || 800;
+      const viewportCenterX = (window.innerWidth || 1024) / 2;
+      const nodes = document.querySelectorAll(REVEAL_SELECTOR);
+
+      nodes.forEach((node) => {
+        if (observed.has(node)) return;
+        if (node.closest(".admin-modal, .notification-dropdown")) return;
+        observed.add(node);
+
+        const rect = node.getBoundingClientRect();
+        if (rect.top <= viewportHeight * 0.96) {
+          node.classList.add("slwm-reveal-visible");
+          node.classList.remove(
+            "slwm-reveal-pending",
+            "slwm-reveal-left",
+            "slwm-reveal-right"
+          );
+          return;
+        }
+
+        // Slide cards from left or right based on horizontal column placement,
+        // or alternate left -> right cleanly on centered/single-column layouts.
+        const cardCenterX = rect.left + rect.width / 2;
+        const horizontalOffset = cardCenterX - viewportCenterX;
+        const sideClass =
+          Math.abs(horizontalOffset) > 24
+            ? horizontalOffset < 0
+              ? "slwm-reveal-left"
+              : "slwm-reveal-right"
+            : sequenceCounter % 2 === 0
+              ? "slwm-reveal-left"
+              : "slwm-reveal-right";
+        sequenceCounter += 1;
+
+        node.classList.add("slwm-reveal-pending", sideClass);
+        intersectionObserver.observe(node);
+      });
+    };
+
+    registerElements();
+
+    let scheduled = false;
+    const domObserver = new MutationObserver(() => {
+      if (scheduled) return;
+      scheduled = true;
+      window.requestAnimationFrame(() => {
+        scheduled = false;
+        registerElements();
+      });
+    });
+
+    domObserver.observe(document.body, { childList: true, subtree: true });
+
+    return () => {
+      domObserver.disconnect();
+      intersectionObserver.disconnect();
+    };
+  }, [location.pathname, prefersReducedMotion]);
 
   useEffect(() => {
     if (window.__slwmLenis) {

@@ -12,6 +12,7 @@ export const createNotification = async ({
   message,
   type = "system",
   link = "",
+  metadata = undefined,
 }) => {
   if (!recipient || !title || !message) {
     throw new Error("Recipient, title and message are required");
@@ -24,6 +25,7 @@ export const createNotification = async ({
     message,
     type,
     link,
+    ...(metadata ? { metadata } : {}),
   });
 };
 

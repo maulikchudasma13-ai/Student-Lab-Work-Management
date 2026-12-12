@@ -1,5 +1,5 @@
 /* =========================================================
-   SMOOTH SCROLL, SCROLL PROGRESS BAR & FLOATING TOP BUTTON
+   SMOOTH SCROLL, LEFT/RIGHT SCROLL REVEAL & FLOATING BUTTON
    ========================================================= */
 
 html.lenis,
@@ -23,6 +23,11 @@ html.lenis body {
   pointer-events: none;
 }
 
+.dashboard-content {
+  overflow-x: clip;
+}
+
+/* Scroll Progress Indicator */
 .scroll-progress-track {
   position: absolute;
   left: 0;
@@ -45,6 +50,58 @@ html.lenis body {
   background: rgba(99, 102, 241, 0.14);
 }
 
+/* Smooth Directional Left & Right GPU Scroll Reveal */
+.slwm-reveal-pending {
+  opacity: 0;
+  transform: translate3d(0, 18px, 0) scale(0.985);
+  will-change: opacity, transform;
+}
+
+.slwm-reveal-pending.slwm-reveal-left {
+  transform: translate3d(-28px, 12px, 0) scale(0.985);
+}
+
+.slwm-reveal-pending.slwm-reveal-right {
+  transform: translate3d(28px, 12px, 0) scale(0.985);
+}
+
+.slwm-reveal-visible {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+  transition: opacity 0.5s cubic-bezier(0.22, 1, 0.36, 1) var(--slwm-reveal-delay, 0ms),
+    transform 0.54s cubic-bezier(0.22, 1, 0.36, 1) var(--slwm-reveal-delay, 0ms),
+    border-color 0.22s ease,
+    box-shadow 0.22s ease;
+}
+
+@media (max-width: 640px) {
+  .slwm-reveal-pending.slwm-reveal-left {
+    transform: translate3d(-18px, 10px, 0) scale(0.988);
+  }
+
+  .slwm-reveal-pending.slwm-reveal-right {
+    transform: translate3d(18px, 10px, 0) scale(0.988);
+  }
+}
+
+@media (hover: hover) {
+  .stat-card,
+  .slwm-photo-card.is-compact {
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 0.22s ease,
+      border-color 0.22s ease;
+  }
+
+  .stat-card:hover {
+    transform: translate3d(0, -3px, 0);
+  }
+}
+
+button:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+/* Floating Scroll-to-Top Action */
 .scroll-to-top-btn {
   position: fixed;
   right: 22px;
@@ -87,8 +144,18 @@ html.lenis body {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .slwm-reveal-pending,
+  .slwm-reveal-pending.slwm-reveal-left,
+  .slwm-reveal-pending.slwm-reveal-right,
+  .slwm-reveal-visible {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+
   .scroll-progress-bar,
-  .scroll-to-top-btn {
+  .scroll-to-top-btn,
+  .stat-card {
     transition: none !important;
   }
 }

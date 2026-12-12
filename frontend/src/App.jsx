@@ -12,6 +12,7 @@ const StudentDashboard = lazy(() => import("./pages/StudentDashboard"));
 const FacultyQuizzes = lazy(() => import("./pages/FacultyQuizzes"));
 const StudentQuizzes = lazy(() => import("./pages/StudentQuizzes"));
 const StudentLearning = lazy(() => import("./pages/StudentLearning"));
+const StudentFeedbackForm = lazy(() => import("./pages/StudentFeedbackForm"));
 const AIStudyAssistant = lazy(() => import("./pages/AIStudyAssistant"));
 const CertificateVerification = lazy(() =>
   import("./pages/CertificateVerification")
@@ -142,6 +143,7 @@ function App() {
             <Route path="/student" element={<StudentDashboard />} />
             <Route path="/student/learning" element={<StudentLearning />} />
             <Route path="/student/learning/:syllabusId" element={<StudentLearning />} />
+            <Route path="/student/feedback/:feedbackFormId" element={<StudentFeedbackForm />} />
             <Route path="/student/quizzes" element={<StudentQuizzes />} />
             <Route path="/student/assistant" element={<AIStudyAssistant />} />
           </Route>

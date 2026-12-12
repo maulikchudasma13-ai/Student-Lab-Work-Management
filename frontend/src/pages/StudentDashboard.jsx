@@ -79,6 +79,23 @@ const StudentDashboard = () => {
   const [selectedPractical, setSelectedPractical] = useState("");
   const [pdfFile, setPdfFile] = useState(null);
   const [imageFiles, setImageFiles] = useState([]);
+  const [imagePreviews, setImagePreviews] = useState([]);
+
+  useEffect(() => {
+    const urls = imageFiles.map((file) => ({
+      name: file.name,
+      sizeLabel: `${(file.size / (1024 * 1024)).toFixed(2)} MB`,
+      url: URL.createObjectURL(file),
+    }));
+    setImagePreviews(urls);
+    return () => {
+      urls.forEach((item) => URL.revokeObjectURL(item.url));
+    };
+  }, [imageFiles]);
+
+  const removeSelectedImageAt = (indexToRemove) => {
+    setImageFiles((prev) => prev.filter((_, idx) => idx !== indexToRemove));
+  };
 
   // Messages and Loading
   const [error, setError] = useState("");
@@ -1633,66 +1650,112 @@ const StudentDashboard = () => {
             </select>
 
             {/* PDF UPLOAD */}
-            <label>
-              <FileText
-                size={17}
-                style={{ verticalAlign: "middle", marginRight: 6 }}
-              />
-              Practical PDF (Maximum 10 MB)
+            <label htmlFor="practical-pdf-input">
+              <FileText size={16} aria-hidden="true" />
+              <span>Practical PDF (Maximum 10 MB)</span>
             </label>
 
+            <label
+              htmlFor="practical-pdf-input"
+              className="slwm-file-picker-label slwm-upload-drop-tile"
+            >
+              <FileText size={16} aria-hidden="true" />
+              <span className="slwm-file-picker-text">
+                {pdfFile
+                  ? `${pdfFile.name} (${(pdfFile.size / (1024 * 1024)).toFixed(2)} MB)`
+                  : "Choose Practical PDF file (Max 10 MB)"}
+              </span>
+              {pdfFile && (
+                <button
+                  type="button"
+                  className="cancel-button slwm-upload-clear-chip"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setPdfFile(null);
+                  }}
+                >
+                  Clear
+                </button>
+              )}
+            </label>
             <input
+              id="practical-pdf-input"
               type="file"
+              className="slwm-sr-only-file-input"
               accept=".pdf,application/pdf"
               onChange={handlePdfChange}
-              required
             />
 
-            {pdfFile && (
-              <small>
-                Selected PDF: {pdfFile.name}
-              </small>
-            )}
-
             {/* IMAGE UPLOAD */}
-            <label>
-              <ImagePlus
-                size={17}
-                style={{ verticalAlign: "middle", marginRight: 6 }}
-              />
-              Practical Images (1–5 images)
+            <label htmlFor="practical-images-input">
+              <ImagePlus size={16} aria-hidden="true" />
+              <span>Practical Output Photos (1–5 images)</span>
             </label>
 
+            <label
+              htmlFor="practical-images-input"
+              className="slwm-file-picker-label slwm-upload-drop-tile"
+            >
+              <ImagePlus size={16} aria-hidden="true" />
+              <span className="slwm-file-picker-text">
+                {imageFiles.length > 0
+                  ? `${imageFiles.length} / 5 output photo(s) selected — click to replace`
+                  : "Choose 1–5 Output Photos (JPG, JPEG, PNG · Max 5 MB each)"}
+              </span>
+            </label>
             <input
+              id="practical-images-input"
               type="file"
+              className="slwm-sr-only-file-input"
               accept=".jpg,.jpeg,.png,image/jpeg,image/png"
               multiple
               onChange={handleImageChange}
-              required
             />
 
-            <small>
-              Allowed formats: JPG, JPEG, PNG.
-              Maximum 5 images and 5 MB per image.
+            <small style={{ color: "var(--color-muted)" }}>
+              Allowed formats: JPG, JPEG, PNG. Maximum 5 images and 5 MB per image.
             </small>
 
-            {/* SELECTED IMAGES */}
-            {imageFiles.length > 0 && (
-              <div className="selected-files">
+            {/* SELECTED IMAGES THUMBNAIL PREVIEW */}
+            {imagePreviews.length > 0 && (
+              <div className="slwm-practical-preview-wrap">
+                <div className="slwm-student-picker-head">
+                  <strong>Selected Photos ({imagePreviews.length}/5)</strong>
+                  <button
+                    type="button"
+                    className="cancel-button"
+                    style={{ minHeight: 28, padding: "2px 10px", fontSize: 12 }}
+                    onClick={() => setImageFiles([])}
+                  >
+                    Clear All
+                  </button>
+                </div>
 
-                <p>
-                  <strong>
-                    Selected Images: {imageFiles.length}/5
-                  </strong>
-                </p>
-
-                {imageFiles.map((file, index) => (
-                  <p key={`${file.name}-${index}`}>
-                    {index + 1}. {file.name} —{" "}
-                    {(file.size / (1024 * 1024)).toFixed(2)} MB
-                  </p>
-                ))}
-
+                <div className="slwm-practical-preview-grid">
+                  {imagePreviews.map((item, index) => (
+                    <div key={`${item.name}-${index}`} className="slwm-practical-thumb-card">
+                      <img
+                        src={item.url}
+                        alt={`Selected practical preview ${index + 1}`}
+                        className="slwm-practical-thumb-img"
+                      />
+                      <div className="slwm-practical-thumb-meta">
+                        <small title={item.name}>{item.name}</small>
+                        <span>{item.sizeLabel}</span>
+                      </div>
+                      <button
+                        type="button"
+                        className="slwm-thumb-remove-btn"
+                        aria-label={`Remove ${item.name}`}
+                        title="Remove photo"
+                        onClick={() => removeSelectedImageAt(index)}
+                      >
+                        <X size={13} aria-hidden="true" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
 

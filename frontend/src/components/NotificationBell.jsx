@@ -11,6 +11,7 @@ import {
   Clock,
   FileCheck2,
   GraduationCap,
+  MessageSquareText,
   X,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
@@ -36,6 +37,7 @@ const TYPE_META = {
   submission: { label: "Submission", Icon: FileCheck2 },
   marks: { label: "Reviewed", Icon: Award },
   feedback: { label: "Feedback", Icon: Award },
+  monthly_feedback: { label: "Monthly Feedback", Icon: MessageSquareText },
   deadline: { label: "Deadline", Icon: Clock },
   syllabus: { label: "Syllabus", Icon: GraduationCap },
   completion: { label: "Completed", Icon: CheckCircle2 },
@@ -43,11 +45,43 @@ const TYPE_META = {
   system: { label: "System", Icon: Bell },
 };
 
+const extractFeedbackFormId = (item) => {
+  const metaId = item?.metadata?.feedbackFormId;
+  if (metaId) return String(metaId);
+  const rawLink = typeof item?.link === "string" ? item.link.trim() : "";
+  const match = rawLink.match(/^\/student\/feedback\/([a-f\d]{24})$/i);
+  return match ? match[1] : "";
+};
+
+const formatDeadlineChip = (value) => {
+  if (!value) return "";
+  const dt = new Date(value);
+  if (Number.isNaN(dt.getTime())) return "";
+  return dt.toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+};
+
 const resolveNotificationTarget = (item, userRole = "student") => {
   const role = String(userRole || "student").toLowerCase();
   const type = String(item?.type || "system").toLowerCase();
   const titleText = `${item?.title || ""} ${item?.message || ""}`.toLowerCase();
   const rawLink = typeof item?.link === "string" ? item.link.trim() : "";
+  const feedbackFormId = extractFeedbackFormId(item);
+
+  if (type === "monthly_feedback" || feedbackFormId) {
+    if (role === "student" && feedbackFormId) {
+      return { pathname: `/student/feedback/${feedbackFormId}`, section: "" };
+    }
+    if (role === "faculty") {
+      return { pathname: "/faculty", section: "faculty-feedback-results" };
+    }
+    if (role === "admin") {
+      return { pathname: "/admin", section: "monthly-feedback" };
+    }
+  }
 
   let pathname =
     rawLink.startsWith("/") && !rawLink.startsWith("//") ? rawLink.split("#")[0] : "";
@@ -372,9 +406,40 @@ const NotificationBell = () => {
                           <strong>{item.title || item.heading || "Notification"}</strong>
                           <span className={`notification-type-tag ${typeKey}`}>{meta.label}</span>
                         </span>
-                        <span className="notification-message">
-                          {item.message || item.description || item.body || ""}
-                        </span>
+                        {typeKey === "monthly_feedback" && item.metadata?.feedbackFormId ? (
+                          <span className="notification-fb-meta">
+                            {item.metadata.facultyName && (
+                              <span className="notification-fb-chip">
+                                Faculty: {item.metadata.facultyName}
+                              </span>
+                            )}
+                            {item.metadata.subjectName && (
+                              <span className="notification-fb-chip">
+                                Subject: {item.metadata.subjectName}
+                                {item.metadata.subjectCode ? ` (${item.metadata.subjectCode})` : ""}
+                              </span>
+                            )}
+                            {item.metadata.month && (
+                              <span className="notification-fb-chip">
+                                {item.metadata.month}
+                              </span>
+                            )}
+                            {item.metadata.semester && (
+                              <span className="notification-fb-chip">
+                                {item.metadata.semester}
+                              </span>
+                            )}
+                            {item.metadata.deadline && (
+                              <span className="notification-fb-chip is-deadline">
+                                Deadline: {formatDeadlineChip(item.metadata.deadline)}
+                              </span>
+                            )}
+                          </span>
+                        ) : (
+                          <span className="notification-message">
+                            {item.message || item.description || item.body || ""}
+                          </span>
+                        )}
                         <span className="notification-item-meta">
                           <small>{formatDate(item.createdAt || item.created_at)}</small>
                           <span className="notification-open-hint">

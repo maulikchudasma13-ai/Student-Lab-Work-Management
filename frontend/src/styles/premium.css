@@ -126,7 +126,9 @@
   font-size: 14px;
   text-decoration: none;
   cursor: pointer;
-  flex-shrink: 0;
+  flex: 0 1 auto;
+  max-width: 100%;
+  min-width: 0;
   box-shadow: 0 10px 24px rgba(15, 23, 42, 0.3), 0 4px 14px rgba(79, 70, 229, 0.34);
   transition: transform 0.2s ease, box-shadow 0.2s ease, filter 0.2s ease;
 }
@@ -165,6 +167,15 @@
 .hero-ghost-btn:disabled {
   opacity: 0.55;
   cursor: not-allowed;
+}
+
+@media (max-width: 560px) {
+  .slwm-hero-actions .hero-primary-btn,
+  .slwm-hero-actions .hero-ghost-btn {
+    flex: 1 1 180px;
+    width: 100%;
+    text-align: center;
+  }
 }
 
 .slwm-hero-metrics {

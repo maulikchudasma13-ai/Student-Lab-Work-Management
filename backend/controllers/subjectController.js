@@ -2,6 +2,8 @@ import mongoose from "mongoose";
 import Subject from "../models/Subject.js";
 import Practical from "../models/Practical.js";
 import Syllabus from "../models/Syllabus.js";
+import Quiz from "../models/Quiz.js";
+import FeedbackForm from "../models/FeedbackForm.js";
 import User from "../models/User.js";
 
 // CREATE SUBJECT
@@ -154,8 +156,12 @@ export const deleteSubject = async (req, res) => {
       });
     }
 
-    const practicalCount = await Practical.countDocuments({ subjectId: subject._id });
-    const syllabusCount = await Syllabus.countDocuments({ subjectId: subject._id });
+    const [practicalCount, syllabusCount, quizCount, feedbackCount] = await Promise.all([
+      Practical.countDocuments({ subjectId: subject._id }),
+      Syllabus.countDocuments({ subjectId: subject._id }),
+      Quiz.countDocuments({ subjectId: subject._id }),
+      FeedbackForm.countDocuments({ subjectId: subject._id }),
+    ]);
 
     if (practicalCount > 0) {
       return res.status(409).json({
@@ -166,6 +172,18 @@ export const deleteSubject = async (req, res) => {
     if (syllabusCount > 0) {
       return res.status(409).json({
         message: `This subject is used by ${syllabusCount} syllabus/syllabi. Delete or reassign those syllabi before deleting this subject.`,
+      });
+    }
+
+    if (quizCount > 0) {
+      return res.status(409).json({
+        message: `This subject is used by ${quizCount} quiz/quizzes. Delete or reassign those quizzes before deleting this subject.`,
+      });
+    }
+
+    if (feedbackCount > 0) {
+      return res.status(409).json({
+        message: `This subject is used by ${feedbackCount} monthly feedback form(s). Delete those feedback forms before deleting this subject.`,
       });
     }
 
