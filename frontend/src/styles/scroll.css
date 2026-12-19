@@ -50,37 +50,31 @@ html.lenis body {
   background: rgba(99, 102, 241, 0.14);
 }
 
-/* Smooth Directional Left & Right GPU Scroll Reveal */
+/* Smooth Vertical GPU Scroll Reveal (Zero horizontal shift on interaction) */
 .slwm-reveal-pending {
   opacity: 0;
-  transform: translate3d(0, 18px, 0) scale(0.985);
+  transform: translate3d(0, 14px, 0);
   will-change: opacity, transform;
 }
 
-.slwm-reveal-pending.slwm-reveal-left {
-  transform: translate3d(-28px, 12px, 0) scale(0.985);
-}
-
+.slwm-reveal-pending.slwm-reveal-left,
 .slwm-reveal-pending.slwm-reveal-right {
-  transform: translate3d(28px, 12px, 0) scale(0.985);
+  transform: translate3d(0, 14px, 0);
 }
 
 .slwm-reveal-visible {
   opacity: 1;
-  transform: translate3d(0, 0, 0) scale(1);
-  transition: opacity 0.5s cubic-bezier(0.22, 1, 0.36, 1) var(--slwm-reveal-delay, 0ms),
-    transform 0.54s cubic-bezier(0.22, 1, 0.36, 1) var(--slwm-reveal-delay, 0ms),
+  transform: translate3d(0, 0, 0);
+  transition: opacity 0.42s cubic-bezier(0.22, 1, 0.36, 1) var(--slwm-reveal-delay, 0ms),
+    transform 0.46s cubic-bezier(0.22, 1, 0.36, 1) var(--slwm-reveal-delay, 0ms),
     border-color 0.22s ease,
     box-shadow 0.22s ease;
 }
 
 @media (max-width: 640px) {
-  .slwm-reveal-pending.slwm-reveal-left {
-    transform: translate3d(-18px, 10px, 0) scale(0.988);
-  }
-
+  .slwm-reveal-pending.slwm-reveal-left,
   .slwm-reveal-pending.slwm-reveal-right {
-    transform: translate3d(18px, 10px, 0) scale(0.988);
+    transform: translate3d(0, 10px, 0);
   }
 }
 
@@ -95,10 +89,6 @@ html.lenis body {
   .stat-card:hover {
     transform: translate3d(0, -3px, 0);
   }
-}
-
-button:active:not(:disabled) {
-  transform: scale(0.985);
 }
 
 /* Floating Scroll-to-Top Action */

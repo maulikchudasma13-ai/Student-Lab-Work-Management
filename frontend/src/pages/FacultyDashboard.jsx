@@ -1273,7 +1273,7 @@ const FacultyDashboard = () => {
           )}
 
           {!analyticsLoading && (
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: "16px", marginTop: "20px" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "16px", marginTop: "20px" }}>
               <div style={{ border: "1px solid var(--border-color, #e2e8f0)", borderRadius: "12px", padding: "16px" }}>
                 <h3 style={{ display: "flex", alignItems: "center", gap: "8px", marginTop: 0 }}>
                   <TrendingUp size={18} /> Monthly Test Activity

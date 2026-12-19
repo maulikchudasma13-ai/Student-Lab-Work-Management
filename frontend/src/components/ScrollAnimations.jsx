@@ -93,7 +93,6 @@ const ScrollAnimations = () => {
     }
 
     const observed = new WeakSet();
-    let sequenceCounter = 0;
 
     const intersectionObserver = new IntersectionObserver(
       (entries) => {
@@ -104,11 +103,7 @@ const ScrollAnimations = () => {
             if (entry.isIntersecting) batchStagger += 1;
             entry.target.style.setProperty("--slwm-reveal-delay", `${delayMs}ms`);
             entry.target.classList.add("slwm-reveal-visible");
-            entry.target.classList.remove(
-              "slwm-reveal-pending",
-              "slwm-reveal-left",
-              "slwm-reveal-right"
-            );
+            entry.target.classList.remove("slwm-reveal-pending");
             intersectionObserver.unobserve(entry.target);
           }
         }
@@ -122,7 +117,6 @@ const ScrollAnimations = () => {
 
     const registerElements = () => {
       const viewportHeight = window.innerHeight || 800;
-      const viewportCenterX = (window.innerWidth || 1024) / 2;
       const nodes = document.querySelectorAll(REVEAL_SELECTOR);
 
       nodes.forEach((node) => {
@@ -133,29 +127,11 @@ const ScrollAnimations = () => {
         const rect = node.getBoundingClientRect();
         if (rect.top <= viewportHeight * 0.96) {
           node.classList.add("slwm-reveal-visible");
-          node.classList.remove(
-            "slwm-reveal-pending",
-            "slwm-reveal-left",
-            "slwm-reveal-right"
-          );
+          node.classList.remove("slwm-reveal-pending");
           return;
         }
 
-        // Slide cards from left or right based on horizontal column placement,
-        // or alternate left -> right cleanly on centered/single-column layouts.
-        const cardCenterX = rect.left + rect.width / 2;
-        const horizontalOffset = cardCenterX - viewportCenterX;
-        const sideClass =
-          Math.abs(horizontalOffset) > 24
-            ? horizontalOffset < 0
-              ? "slwm-reveal-left"
-              : "slwm-reveal-right"
-            : sequenceCounter % 2 === 0
-              ? "slwm-reveal-left"
-              : "slwm-reveal-right";
-        sequenceCounter += 1;
-
-        node.classList.add("slwm-reveal-pending", sideClass);
+        node.classList.add("slwm-reveal-pending");
         intersectionObserver.observe(node);
       });
     };

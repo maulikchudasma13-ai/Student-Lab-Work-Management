@@ -4,6 +4,12 @@
    Full Light & Dark theme support via [data-theme="dark"]
    ========================================================= */
 
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
 :root {
   /* Core Palette */
   --color-primary: #4f46e5;
