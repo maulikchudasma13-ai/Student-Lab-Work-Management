@@ -21,8 +21,7 @@ import {
 
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
-import * as XLSX from "xlsx";
-
+import ExcelJS from "exceljs";
 import api from "../api/axios";
 import { generateMcqCertificate } from "../utils/generateMcqCertificate";
 import { useAuth } from "../context/AuthContext";
@@ -189,51 +188,70 @@ const StudentQuizzes = () => {
   // ==========================================
   // DOWNLOAD STUDENT RESULTS AS EXCEL
   // ==========================================
-  const downloadResultsExcel = (records = completedHistory) => {
-    const exportRecords = (records || []).filter(isCompletedAttempt);
+  const downloadResultsExcel = async (records = completedHistory) => {
+  const exportRecords = (records || []).filter(isCompletedAttempt);
 
-    if (exportRecords.length === 0) {
-      window.alert("No submitted MCQ results are available to download.");
-      return;
-    }
+  if (!exportRecords.length) {
+    window.alert("No submitted MCQ results are available to download.");
+    return;
+  }
 
-    const rows = exportRecords.map((attempt) => ({
-      Student: user?.name || "Student",
-      EnrollmentNo:
-        user?.enrollmentNo ||
-        user?.enrollmentNumber ||
-        user?.rollNo ||
-        user?.rollNumber ||
-        "N/A",
-      MCQTest: getAttemptTitle(attempt),
-      Score: attempt.score ?? 0,
-      TotalMarks: attempt.totalMarks ?? 0,
-      Percentage: attempt.percentage ?? 0,
-      Status: normalizeAttemptStatus(attempt.status).replace(/_/g, " "),
-      SubmittedAt: attempt.submittedAt
-        ? new Date(attempt.submittedAt).toLocaleString()
-        : "N/A",
-    }));
+  const rows = exportRecords.map((attempt) => ({
+    Student: user?.name || "Student",
+    EnrollmentNo:
+      user?.enrollmentNo ||
+      user?.enrollmentNumber ||
+      user?.rollNo ||
+      user?.rollNumber ||
+      "N/A",
+    MCQTest: getAttemptTitle(attempt),
+    Score: attempt.score ?? 0,
+    TotalMarks: attempt.totalMarks ?? 0,
+    Percentage: attempt.percentage ?? 0,
+    Status: normalizeAttemptStatus(attempt.status).replace(/_/g, " "),
+    SubmittedAt: attempt.submittedAt
+      ? new Date(attempt.submittedAt).toLocaleString()
+      : "N/A",
+  }));
 
-    const worksheet = XLSX.utils.json_to_sheet(rows);
-    worksheet["!cols"] = [
-      { wch: 22 },
-      { wch: 18 },
-      { wch: 32 },
-      { wch: 10 },
-      { wch: 12 },
-      { wch: 13 },
-      { wch: 18 },
-      { wch: 24 },
-    ];
+  const workbook = new ExcelJS.Workbook();
+  const worksheet = workbook.addWorksheet("My MCQ Results");
 
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, "My MCQ Results");
+  worksheet.columns = Object.keys(rows[0]).map((header) => ({
+    header,
+    key: header,
+    width: 20,
+  }));
 
-    const safeName = String(user?.name || "Student").replace(/[^a-z0-9]/gi, "_");
-    XLSX.writeFile(workbook, `${safeName}_MCQ_Results.xlsx`);
+  worksheet.addRows(rows);
+
+  worksheet.getRow(1).font = {
+    bold: true,
+    color: { argb: "FFFFFFFF" },
   };
 
+  worksheet.getRow(1).fill = {
+    type: "pattern",
+    pattern: "solid",
+    fgColor: { argb: "FF172B4D" },
+  };
+
+  const buffer = await workbook.xlsx.writeBuffer();
+
+  const blob = new Blob([buffer], {
+    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  });
+
+  const safeName = String(user?.name || "Student").replace(/[^a-z0-9]/gi, "_");
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+
+  link.href = url;
+  link.download = `${safeName}_MCQ_Results.xlsx`;
+  link.click();
+
+  URL.revokeObjectURL(url);
+};
   // ==========================================
   // DOWNLOAD CERTIFICATE FOR ONE COMPLETED TEST
   // ==========================================

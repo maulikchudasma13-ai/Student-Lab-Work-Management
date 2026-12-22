@@ -18,8 +18,7 @@ import {
 } from "lucide-react";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
-import * as XLSX from "xlsx";
-
+import ExcelJS from "exceljs";
 import api from "../api/axios";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
@@ -443,43 +442,57 @@ const FacultyQuizzes = () => {
   // ==========================================
   // EXPORT QUIZ RESULTS AS EXCEL
   // ==========================================
-  const exportResultsExcel = () => {
-    if (!selectedQuiz || quizAttempts.length === 0) return;
+  const exportResultsExcel = async () => {
+  if (!selectedQuiz || quizAttempts.length === 0) return;
 
-    const rows = quizAttempts.map((attempt) => ({
-      "Student Name": attempt.studentId?.name || "Student Deleted",
-      "Email": attempt.studentId?.email || "",
-      "Enrollment No.": attempt.studentId?.enrollmentNumber || "N/A",
-      "Quiz Title": selectedQuiz.title || "MCQ Test",
-      "Score": attempt.score ?? "",
-      "Total Marks": attempt.totalMarks ?? "",
-      "Percentage": getAttemptPercentage(attempt),
-      "Start Time": attempt.startedAt ? new Date(attempt.startedAt).toLocaleString("en-IN") : "",
-      "Submit Time": attempt.submittedAt ? new Date(attempt.submittedAt).toLocaleString("en-IN") : "",
-      "Time Taken": attempt.timeTakenFormatted || attempt.elapsedFormatted || "",
-      "Status": getAttemptStatusLabel(attempt.status),
-    }));
+  const rows = quizAttempts.map((attempt) => ({
+    "Student Name": attempt.studentId?.name || "Student Deleted",
+    Email: attempt.studentId?.email || "",
+    "Enrollment No.": attempt.studentId?.enrollmentNumber || "N/A",
+    "Quiz Title": selectedQuiz.title || "MCQ Test",
+    Score: attempt.score ?? "",
+    "Total Marks": attempt.totalMarks ?? "",
+    Percentage: getAttemptPercentage(attempt),
+    "Start Time": attempt.startedAt
+      ? new Date(attempt.startedAt).toLocaleString("en-IN")
+      : "",
+    "Submit Time": attempt.submittedAt
+      ? new Date(attempt.submittedAt).toLocaleString("en-IN")
+      : "",
+    "Time Taken": attempt.timeTakenFormatted || attempt.elapsedFormatted || "",
+    Status: getAttemptStatusLabel(attempt.status),
+  }));
 
-    const worksheet = XLSX.utils.json_to_sheet(rows);
-    worksheet["!cols"] = [
-      { wch: 24 },
-      { wch: 30 },
-      { wch: 18 },
-      { wch: 28 },
-      { wch: 12 },
-      { wch: 14 },
-      { wch: 14 },
-      { wch: 23 },
-      { wch: 23 },
-      { wch: 16 },
-      { wch: 18 },
-    ];
+  const workbook = new ExcelJS.Workbook();
+  const worksheet = workbook.addWorksheet("MCQ Results");
 
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, "MCQ Results");
-    XLSX.writeFile(workbook, `${safeFileName(selectedQuiz.title)}_MCQ_Results.xlsx`);
+  worksheet.columns = Object.keys(rows[0]).map((header) => ({
+    header,
+    key: header,
+    width: 20,
+  }));
+
+  worksheet.addRows(rows);
+
+  worksheet.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } };
+  worksheet.getRow(1).fill = {
+    type: "pattern",
+    pattern: "solid",
+    fgColor: { argb: "FF172B4D" },
   };
 
+  const buffer = await workbook.xlsx.writeBuffer();
+  const blob = new Blob([buffer], {
+    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  });
+
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `${safeFileName(selectedQuiz.title)}_MCQ_Results.xlsx`;
+  link.click();
+  URL.revokeObjectURL(url);
+};
   // ==========================================
   // DOWNLOAD INDIVIDUAL STUDENT CERTIFICATE
   // ==========================================

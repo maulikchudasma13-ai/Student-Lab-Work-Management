@@ -33,7 +33,7 @@ import {
 import { motion } from "motion/react";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
-import * as XLSX from "xlsx";
+import ExcelJS from "exceljs";
 import api from "../api/axios";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
@@ -669,24 +669,46 @@ const AdminDashboard = () => {
   };
 
   // Download all MCQ attempts as Excel workbook.
-  const downloadAllResultsExcel = () => {
-    if (!quizAttempts.length) {
-      window.alert("No MCQ results are available to download.");
-      return;
-    }
+  
+    const downloadAllResultsExcel = async () => {
+  if (!quizAttempts.length) {
+    window.alert("No MCQ results are available to download.");
+    return;
+  }
 
-    const worksheet = XLSX.utils.json_to_sheet(getAdminResultRows());
-    worksheet["!cols"] = [
-      { wch: 24 }, { wch: 30 }, { wch: 18 }, { wch: 30 },
-      { wch: 20 }, { wch: 22 }, { wch: 10 }, { wch: 12 },
-      { wch: 13 }, { wch: 22 }, { wch: 22 }, { wch: 16 }, { wch: 18 },
-    ];
+  const workbook = new ExcelJS.Workbook();
+  const worksheet = workbook.addWorksheet("All MCQ Results");
 
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, "All MCQ Results");
-    XLSX.writeFile(workbook, "Admin_All_MCQ_Results.xlsx");
+  const rows = getAdminResultRows();
+  const headers = Object.keys(rows[0] || {});
+
+  worksheet.columns = headers.map((header) => ({
+    header,
+    key: header,
+    width: 20,
+  }));
+
+  worksheet.addRows(rows);
+
+  worksheet.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } };
+  worksheet.getRow(1).fill = {
+    type: "pattern",
+    pattern: "solid",
+    fgColor: { argb: "FF172B4D" },
   };
 
+  const buffer = await workbook.xlsx.writeBuffer();
+  const blob = new Blob([buffer], {
+    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  });
+
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "Admin_All_MCQ_Results.xlsx";
+  link.click();
+  URL.revokeObjectURL(url);
+};
   // Generate one QR-enabled certificate for a submitted attempt.
   const downloadStudentCertificate = async (attempt) => {
     const normalizedStatus = String(attempt.status || "")
