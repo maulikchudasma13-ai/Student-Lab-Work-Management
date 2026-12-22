@@ -291,7 +291,9 @@ a:focus-visible {
   position: relative;
   display: inline-flex;
   align-items: center;
+  flex: 0 1 auto;
   min-width: 0;
+  max-width: 100%;
 }
 
 .profile-trigger-btn {
@@ -308,7 +310,8 @@ a:focus-visible {
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  max-width: 245px;
+  width: auto;
+  max-width: 265px;
   min-width: 0;
   overflow: hidden;
   transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
@@ -334,7 +337,9 @@ a:focus-visible {
 }
 
 .header-user-name {
-  max-width: 112px;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 120px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -392,7 +397,8 @@ a:focus-visible {
   top: calc(100% + 10px);
   right: 0;
   z-index: 1150;
-  width: min(290px, calc(100vw - 24px));
+  width: min(296px, calc(100vw - 28px));
+  max-width: calc(100vw - 28px);
   border-radius: var(--radius-card);
   border: 1px solid var(--color-border-strong);
   background: var(--color-surface);
@@ -3888,6 +3894,12 @@ div.quiz-option-field > input {
   .slwm-pdf-upload-grid {
     grid-template-columns: minmax(0, 1fr);
   }
+
+  .slwm-add-module-btn,
+  .slwm-upload-pdf-btn {
+    width: 100%;
+    justify-content: center;
+  }
 }
 
 /* =========================================================
@@ -3988,9 +4000,15 @@ div.quiz-option-field > input {
 
   .header-user {
     width: 100%;
+    min-width: 0;
     justify-content: space-between;
+    gap: 10px;
     padding-top: 6px;
     border-top: 1px solid var(--color-border);
+  }
+
+  .profile-trigger-btn {
+    max-width: 100%;
   }
 
   .admin-modal.slwm-pdf-reader-modal {
@@ -4227,14 +4245,17 @@ div.quiz-option-field > input {
   }
 
   .profile-trigger-btn {
-    max-width: calc(100% - 86px);
+    width: auto;
+    max-width: 100%;
     min-width: 0;
     gap: 6px;
     padding: 4px 8px 4px 5px;
   }
 
   .header-user-name {
-    max-width: 88px;
+    max-width: none;
+    flex: 0 1 auto;
+    min-width: 0;
   }
 
   .slwm-pdf-reader-title-block h2 {
@@ -4259,11 +4280,8 @@ div.quiz-option-field > input {
   }
 
   .header-role-tag {
-    display: none;
-  }
-
-  .header-user-name {
-    max-width: 112px;
+    font-size: 9.5px;
+    padding: 2px 5px;
   }
 
   .dashboard-stats {
@@ -4696,6 +4714,59 @@ div.quiz-option-field > input {
 
   .slwm-form-two-col {
     grid-template-columns: 1fr;
+  }
+
+  .slwm-module-builder-card {
+    padding: 14px;
+  }
+
+  .slwm-syllabus-selector-row > div {
+    width: 100%;
+  }
+
+  .slwm-syllabus-selector-row > div > button {
+    flex: 1 1 120px;
+    justify-content: center;
+  }
+
+  .slwm-module-builder-head,
+  .slwm-builder-pdf-item {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .slwm-module-title-block,
+  .slwm-builder-pdf-item .slwm-pdf-title-row {
+    flex: 0 0 auto;
+    width: 100%;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .slwm-duration-control-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 82px;
+    gap: 8px;
+    width: 100%;
+    align-items: center;
+  }
+
+  .slwm-duration-control-row label {
+    margin: 0;
+    white-space: normal;
+    justify-self: start;
+  }
+
+  .slwm-syllabus-manager-pane .slwm-duration-control-row input[type="number"] {
+    width: 100%;
+    min-width: 0;
+    font-size: 16px;
+  }
+
+  .slwm-duration-control-row .slwm-compact-btn {
+    width: 100%;
+    justify-content: center;
   }
 
   .slwm-fb-form-actions .view-button {
