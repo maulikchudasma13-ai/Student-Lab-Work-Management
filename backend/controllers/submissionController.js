@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -5,56 +6,55 @@ import mongoose from "mongoose";
 import Practical from "../models/Practical.js";
 import Submission from "../models/Submission.js";
 import { createNotification } from "./notificationController.js";
+import {
+  deleteSubmissionFileAsset,
+  getSubmissionGridFsFile,
+  uploadSubmissionFileAsset,
+} from "../services/submissionFileStorage.js";
 
 const currentFile = fileURLToPath(import.meta.url);
 const currentDir = path.dirname(currentFile);
 const uploadsRootDir = path.resolve(currentDir, "..", "uploads");
 
-// Delete uploaded files if submission fails
-const removeFiles = async (files) => {
-  const allFiles = Object.values(files || {}).flat();
+const sanitizeDownloadFilename = (name, fallback = "download") => {
+  const base = path.basename(String(name || fallback)).replace(/[\r\n"]/g, "_");
+  return base || fallback;
+};
 
-  await Promise.all(
-    allFiles.map((file) =>
-      fs.unlink(file.path).catch(() => {})
-    )
+const cleanupGridFsAssets = async (fileIds = []) => {
+  await Promise.allSettled(
+    fileIds.filter(Boolean).map((id) => deleteSubmissionFileAsset(id))
   );
 };
 
-// Check actual file signatures
-
-// Verify actual uploaded file signatures
-const hasValidSignature = async (filePath, type) => {
-  const handle = await fs.open(filePath, "r");
-
-  try {
-    const buffer = Buffer.alloc(8);
-    const { bytesRead } = await handle.read(buffer, 0, 8, 0);
-    const signature = buffer.subarray(0, bytesRead);
-
-    if (type === "pdf") {
-      return signature.toString("ascii").startsWith("%PDF-");
-    }
-
-    if (type === "jpg" || type === "jpeg") {
-      return (
-        signature.length >= 3 &&
-        signature[0] === 0xff &&
-        signature[1] === 0xd8 &&
-        signature[2] === 0xff
-      );
-    }
-
-    if (type === "png") {
-      return signature.subarray(0, 8).equals(
-        Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
-      );
-    }
-
+// Verify actual uploaded file signatures from memory buffer
+const hasValidSignature = (buffer, type) => {
+  if (!Buffer.isBuffer(buffer) || buffer.length === 0) {
     return false;
-  } finally {
-    await handle.close();
   }
+
+  const signature = buffer.subarray(0, 8);
+
+  if (type === "pdf") {
+    return signature.toString("ascii").startsWith("%PDF-");
+  }
+
+  if (type === "jpg" || type === "jpeg") {
+    return (
+      signature.length >= 3 &&
+      signature[0] === 0xff &&
+      signature[1] === 0xd8 &&
+      signature[2] === 0xff
+    );
+  }
+
+  if (type === "png") {
+    return signature.subarray(0, 8).equals(
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+    );
+  }
+
+  return false;
 };
 
 
@@ -62,22 +62,19 @@ const hasValidSignature = async (filePath, type) => {
 
 // STUDENT SUBMISSION: PDF + IMAGES
 export const createSubmission = async (req, res) => {
+  let uploadedGridFsIds = [];
   try {
     const pdfFile = req.files?.pdfFile?.[0];
     const imageFiles = req.files?.imageFiles || [];
 
     // Validate required files
     if (!pdfFile || imageFiles.length === 0) {
-      await removeFiles(req.files);
-
       return res.status(400).json({
         message: "PDF and at least one image are required",
       });
     }
 
     if (imageFiles.length > 5) {
-      await removeFiles(req.files);
-
       return res.status(400).json({
         message: "Maximum 5 images are allowed",
       });
@@ -85,8 +82,6 @@ export const createSubmission = async (req, res) => {
 
     // PDF size validation
     if (pdfFile.size > 10 * 1024 * 1024) {
-      await removeFiles(req.files);
-
       return res.status(400).json({
         message: "PDF file must be smaller than 10 MB",
       });
@@ -94,26 +89,20 @@ export const createSubmission = async (req, res) => {
 
     // Image size validation
     if (imageFiles.some((file) => file.size > 5 * 1024 * 1024)) {
-      await removeFiles(req.files);
-
       return res.status(400).json({
         message: "Each image must be smaller than 5 MB",
       });
     }
 
     // Verify actual file contents
-    const validPDF = await hasValidSignature(pdfFile.path, "pdf");
+    const validPDF = hasValidSignature(pdfFile.buffer, "pdf");
 
-    const validImages = await Promise.all(
-      imageFiles.map((file) => {
-        const extension = path.extname(file.originalname).toLowerCase().slice(1);
-        return hasValidSignature(file.path, extension);
-      })
-    );
+    const validImages = imageFiles.map((file) => {
+      const extension = path.extname(file.originalname).toLowerCase().slice(1);
+      return hasValidSignature(file.buffer, extension);
+    });
 
     if (!validPDF || validImages.some((valid) => !valid)) {
-      await removeFiles(req.files);
-
       return res.status(400).json({
         message: "Invalid PDF or image file content",
       });
@@ -122,7 +111,6 @@ export const createSubmission = async (req, res) => {
     const { practicalId } = req.body;
 
     if (!mongoose.Types.ObjectId.isValid(practicalId)) {
-      await removeFiles(req.files);
       return res.status(400).json({
         message: "Invalid practical ID",
       });
@@ -131,8 +119,6 @@ export const createSubmission = async (req, res) => {
     const practical = await Practical.findById(practicalId);
 
     if (!practical || !practical.isActive) {
-      await removeFiles(req.files);
-
       return res.status(404).json({
         message: "Practical not found or inactive",
       });
@@ -144,8 +130,6 @@ export const createSubmission = async (req, res) => {
     );
 
     if (!isAssigned) {
-      await removeFiles(req.files);
-
       return res.status(403).json({
         message: "You are not assigned to this practical",
       });
@@ -158,12 +142,43 @@ export const createSubmission = async (req, res) => {
     });
 
     if (existingSubmission) {
-      await removeFiles(req.files);
-
       return res.status(409).json({
         message: "You have already submitted this practical",
       });
     }
+
+    // Persist submission PDF and images into MongoDB GridFS (survives Render restarts)
+    const pdfExt = path.extname(pdfFile.originalname || ".pdf").toLowerCase() || ".pdf";
+    const storedPdfAsset = await uploadSubmissionFileAsset({
+      buffer: pdfFile.buffer,
+      filename: `${crypto.randomUUID()}${pdfExt}`,
+      originalName: pdfFile.originalname,
+      mimetype: pdfFile.mimetype,
+      practicalId: practical._id,
+      studentId: req.user._id,
+      fieldname: "pdfFile",
+    });
+    uploadedGridFsIds.push(storedPdfAsset.gridFsFileId);
+
+    const storedImageAssets = await Promise.all(
+      imageFiles.map(async (file) => {
+        const imgExt = path.extname(file.originalname || ".png").toLowerCase() || ".png";
+        const asset = await uploadSubmissionFileAsset({
+          buffer: file.buffer,
+          filename: `${crypto.randomUUID()}${imgExt}`,
+          originalName: file.originalname,
+          mimetype: file.mimetype,
+          practicalId: practical._id,
+          studentId: req.user._id,
+          fieldname: "imageFiles",
+        });
+        uploadedGridFsIds.push(asset.gridFsFileId);
+        return {
+          asset,
+          file,
+        };
+      })
+    );
 
     // Save submission in MongoDB
     const submission = await Submission.create({
@@ -171,19 +186,23 @@ export const createSubmission = async (req, res) => {
       studentId: req.user._id,
 
       pdfFile: {
-        filename: pdfFile.filename,
+        filename: storedPdfAsset.filename,
         originalName: pdfFile.originalname,
-        path: pdfFile.path,
+        path: "",
         mimetype: pdfFile.mimetype,
         size: pdfFile.size,
+        gridFsFileId: storedPdfAsset.gridFsFileId,
+        storageProvider: storedPdfAsset.storageProvider,
       },
 
-      imageFiles: imageFiles.map((file) => ({
-        filename: file.filename,
+      imageFiles: storedImageAssets.map(({ asset, file }) => ({
+        filename: asset.filename,
         originalName: file.originalname,
-        path: file.path,
+        path: "",
         mimetype: file.mimetype,
         size: file.size,
+        gridFsFileId: asset.gridFsFileId,
+        storageProvider: asset.storageProvider,
       })),
 
       status: "submitted",
@@ -207,7 +226,8 @@ export const createSubmission = async (req, res) => {
       submission,
     });
   } catch (error) {
-    await removeFiles(req.files);
+    await cleanupGridFsAssets(uploadedGridFsIds);
+    console.error(`[Submission Upload Error] status=${error.code === 11000 ? 409 : 500} reason=${error.message}`);
 
     return res.status(error.code === 11000 ? 409 : 500).json({
       message:
@@ -253,6 +273,9 @@ export const getPracticalSubmissions = async (req, res) => {
     );
 
     if (!practical) {
+      console.warn(
+        `[Submission 404] route=GET /api/submissions/practical/${req.params.practicalId} reason=practical_not_found`
+      );
       return res.status(404).json({
         message: "Practical not found",
       });
@@ -387,6 +410,9 @@ export const downloadSubmissionFile = async (req, res) => {
     const submission = await Submission.findById(id);
 
     if (!submission) {
+      console.warn(
+        `[Submission Download 404] submissionId=${id} fileType=${fileType} reason=submission_not_found`
+      );
       return res.status(404).json({
         message: "Submission not found",
       });
@@ -404,9 +430,7 @@ export const downloadSubmissionFile = async (req, res) => {
 
     // Faculty can access only their own practical submissions
     if (req.user.role === "faculty") {
-      const practical = await Practical.findById(
-        submission.practicalId
-      );
+      const practical = await Practical.findById(submission.practicalId);
 
       if (
         !practical ||
@@ -431,6 +455,9 @@ export const downloadSubmissionFile = async (req, res) => {
         !submission.imageFiles ||
         Number(imageIndex) >= submission.imageFiles.length
       ) {
+        console.warn(
+          `[Submission Download 404] submissionId=${id} fileType=image imageIndex=${imageIndex} totalImages=${submission.imageFiles?.length || 0} reason=image_index_missing`
+        );
         return res.status(404).json({
           message: "Image not found",
         });
@@ -439,14 +466,63 @@ export const downloadSubmissionFile = async (req, res) => {
       file = submission.imageFiles[Number(imageIndex)];
     }
 
-    if (!file?.filename) {
+    if (!file?.gridFsFileId && !file?.filename) {
+      console.warn(
+        `[Submission Download 404] submissionId=${id} fileType=${fileType} imageIndex=${imageIndex ?? ""} reason=file_metadata_missing`
+      );
       return res.status(404).json({
         message: "File not found",
       });
     }
 
-    const safeFilename = path.basename(file.filename);
+    const downloadName = sanitizeDownloadFilename(
+      file.originalName || file.filename,
+      fileType === "image" ? "image.png" : `submission.${fileType}`
+    );
 
+    // Preferred persistent storage: MongoDB GridFS (survives Render redeploys & restarts)
+    if (file.gridFsFileId) {
+      const gridFsAsset = await getSubmissionGridFsFile(file.gridFsFileId);
+      if (!gridFsAsset) {
+        console.warn(
+          `[Submission Download 404] submissionId=${id} fileType=${fileType} imageIndex=${imageIndex ?? ""} gridFsFileId=${file.gridFsFileId} reason=gridfs_file_missing`
+        );
+        return res.status(404).json({
+          message: "Uploaded file no longer exists on server",
+        });
+      }
+
+      const contentType =
+        file.mimetype ||
+        gridFsAsset.file.contentType ||
+        gridFsAsset.file.metadata?.mimetype ||
+        "application/octet-stream";
+
+      res.setHeader("Content-Type", contentType);
+      if (Number.isFinite(gridFsAsset.file.length)) {
+        res.setHeader("Content-Length", String(gridFsAsset.file.length));
+      }
+      res.setHeader(
+        "Content-Disposition",
+        `attachment; filename="${downloadName}"; filename*=UTF-8''${encodeURIComponent(downloadName)}`
+      );
+
+      gridFsAsset.stream.on("error", (streamErr) => {
+        console.error(
+          `[Submission Stream Error] submissionId=${id} fileType=${fileType}: ${streamErr.message}`
+        );
+        if (!res.headersSent) {
+          res.status(404).json({ message: "File download failed" });
+        } else {
+          res.end();
+        }
+      });
+
+      return gridFsAsset.stream.pipe(res);
+    }
+
+    // Legacy local disk fallback (for pre-GridFS local uploads still present on disk)
+    const safeFilename = path.basename(file.filename);
     const filePath = path.resolve(uploadsRootDir, safeFilename);
 
     if (!filePath.startsWith(uploadsRootDir + path.sep)) {
@@ -458,23 +534,30 @@ export const downloadSubmissionFile = async (req, res) => {
     try {
       await fs.access(filePath);
     } catch {
+      console.warn(
+        `[Submission Download 404] submissionId=${id} fileType=${fileType} imageIndex=${imageIndex ?? ""} filename=${safeFilename} reason=local_disk_file_missing`
+      );
       return res.status(404).json({
         message: "Uploaded file no longer exists on server",
       });
     }
 
-    return res.download(
-      filePath,
-      path.basename(file.originalName || safeFilename),
-      (error) => {
-        if (error && !res.headersSent) {
+    return res.download(filePath, downloadName, (error) => {
+      if (error) {
+        console.error(
+          `[Submission Disk Download Error] submissionId=${id} fileType=${fileType}: ${error.message}`
+        );
+        if (!res.headersSent) {
           res.status(404).json({
             message: "File download failed",
           });
         }
       }
-    );
+    });
   } catch (error) {
+    console.error(
+      `[Submission Download Error] submissionId=${req.params?.id}: ${error.message}`
+    );
     if (!res.headersSent) {
       res.status(500).json({
         message: error.message,

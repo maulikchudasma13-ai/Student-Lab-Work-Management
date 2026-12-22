@@ -20,6 +20,15 @@ const submissionSchema = new mongoose.Schema(
       path: String,
       mimetype: String,
       size: Number,
+      gridFsFileId: {
+        type: mongoose.Schema.Types.ObjectId,
+        default: null,
+      },
+      storageProvider: {
+        type: String,
+        enum: ["local", "mongodb-gridfs"],
+        default: "local",
+      },
     },
 
     zipFile: {
@@ -28,17 +37,35 @@ const submissionSchema = new mongoose.Schema(
       path: String,
       mimetype: String,
       size: Number,
+      gridFsFileId: {
+        type: mongoose.Schema.Types.ObjectId,
+        default: null,
+      },
+      storageProvider: {
+        type: String,
+        enum: ["local", "mongodb-gridfs"],
+        default: "local",
+      },
     },
 
     imageFiles: [
-  {
-    filename: String,
-    originalName: String,
-    path: String,
-    mimetype: String,
-    size: Number,
-  },
-],
+      {
+        filename: String,
+        originalName: String,
+        path: String,
+        mimetype: String,
+        size: Number,
+        gridFsFileId: {
+          type: mongoose.Schema.Types.ObjectId,
+          default: null,
+        },
+        storageProvider: {
+          type: String,
+          enum: ["local", "mongodb-gridfs"],
+          default: "local",
+        },
+      },
+    ],
 
     status: {
       type: String,

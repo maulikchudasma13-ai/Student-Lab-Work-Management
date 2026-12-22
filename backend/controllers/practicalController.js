@@ -5,6 +5,7 @@ import Submission from "../models/Submission.js";
 import Subject from "../models/Subject.js";
 import User from "../models/User.js";
 import { createNotification } from "./notificationController.js";
+import { deleteSubmissionFileAsset } from "../services/submissionFileStorage.js";
 
 // CREATE PRACTICAL
 export const createPractical = async (req, res) => {
@@ -320,13 +321,25 @@ export const deletePractical = async (req, res) => {
     }
 
     const linkedSubmissions = await Submission.find({ practicalId: practical._id });
-    const filePathsToDelete = linkedSubmissions.flatMap((sub) => [
-      sub.pdfFile?.path,
-      sub.zipFile?.path,
-      ...(sub.imageFiles || []).map((img) => img?.path),
-    ]).filter(Boolean);
+    const filePathsToDelete = linkedSubmissions
+      .flatMap((sub) => [
+        sub.pdfFile?.path,
+        sub.zipFile?.path,
+        ...(sub.imageFiles || []).map((img) => img?.path),
+      ])
+      .filter(Boolean);
+    const gridFsIdsToDelete = linkedSubmissions
+      .flatMap((sub) => [
+        sub.pdfFile?.gridFsFileId,
+        sub.zipFile?.gridFsFileId,
+        ...(sub.imageFiles || []).map((img) => img?.gridFsFileId),
+      ])
+      .filter(Boolean);
 
-    await Promise.allSettled(filePathsToDelete.map((p) => fs.unlink(p)));
+    await Promise.allSettled([
+      ...filePathsToDelete.map((p) => fs.unlink(p)),
+      ...gridFsIdsToDelete.map((id) => deleteSubmissionFileAsset(id)),
+    ]);
     await Submission.deleteMany({ practicalId: practical._id });
     await practical.deleteOne();
 

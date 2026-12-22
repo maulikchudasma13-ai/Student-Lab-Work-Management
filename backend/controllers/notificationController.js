@@ -78,6 +78,7 @@ export const getMyNotifications = async (req, res) => {
       unreadCount,
     });
   } catch (error) {
+    console.error(`[Notifications Error] getMyNotifications: ${error.message}`);
     res.status(500).json({
       message: "Failed to fetch notifications",
       error: error.message,
@@ -100,6 +101,7 @@ export const getUnreadCount = async (req, res) => {
       unreadCount,
     });
   } catch (error) {
+    console.error(`[Notifications Error] getUnreadCount: ${error.message}`);
     res.status(500).json({
       message: "Failed to get unread count",
       error: error.message,
@@ -127,6 +129,7 @@ export const markNotificationAsRead = async (req, res) => {
     });
 
     if (!notification) {
+      console.warn(`[Notification 404] notificationId=${id} reason=not_found_or_not_owner`);
       return res.status(404).json({
         message: "Notification not found",
       });
@@ -144,6 +147,7 @@ export const markNotificationAsRead = async (req, res) => {
       notification,
     });
   } catch (error) {
+    console.error(`[Notifications Error] markNotificationAsRead: ${error.message}`);
     res.status(500).json({
       message: "Failed to update notification",
       error: error.message,
@@ -175,6 +179,7 @@ export const markAllAsRead = async (req, res) => {
       updatedCount: result.modifiedCount,
     });
   } catch (error) {
+    console.error(`[Notifications Error] markAllAsRead: ${error.message}`);
     res.status(500).json({
       message: "Failed to mark all notifications as read",
       error: error.message,

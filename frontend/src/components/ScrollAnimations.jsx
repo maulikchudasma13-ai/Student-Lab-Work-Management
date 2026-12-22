@@ -128,7 +128,7 @@ const ScrollAnimations = () => {
         if (rect.top <= viewportHeight * 0.96) {
           node.classList.add("slwm-reveal-visible");
           node.classList.remove("slwm-reveal-pending");
-          return;
+          return; 
         }
 
         node.classList.add("slwm-reveal-pending");

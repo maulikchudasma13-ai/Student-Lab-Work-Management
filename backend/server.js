@@ -137,7 +137,8 @@ app.use("/api/learning", learningRoutes);
 app.use("/api/feedback", feedbackRoutes);
 
 // 404 handler for unknown API routes
-app.use("/api", (_req, res) => {
+app.use("/api", (req, res) => {
+  console.warn(`[API 404] ${req.method} ${req.originalUrl}`);
   res.status(404).json({ message: "API endpoint not found" });
 });
 
@@ -170,9 +171,25 @@ const startServer = async () => {
 
     await connectDB();
 
-    app.listen(process.env.PORT || 5000, "0.0.0.0", () => {
-      console.log(`Server running on port ${process.env.PORT || 5000}`);
+    const port = process.env.PORT || 5000;
+    const server = app.listen(port, "0.0.0.0", () => {
+      console.log(`Server running on port ${port}`);
     });
+
+    // Exceed Render/Cloudflare upstream keep-alive (60s) to prevent race-condition ERR_CONNECTION_CLOSED
+    server.keepAliveTimeout = 65 * 1000;
+    server.headersTimeout = 66 * 1000;
+    server.requestTimeout = 120 * 1000;
+
+    const gracefulShutdown = (signal) => {
+      console.log(`[Shutdown] Received ${signal}, draining active HTTP connections...`);
+      server.close(() => {
+        process.exit(0);
+      });
+    };
+
+    process.once("SIGTERM", () => gracefulShutdown("SIGTERM"));
+    process.once("SIGINT", () => gracefulShutdown("SIGINT"));
   } catch (error) {
     console.error("Server startup failed:", error.message);
     process.exit(1);

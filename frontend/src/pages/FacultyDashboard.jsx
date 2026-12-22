@@ -452,6 +452,24 @@ const FacultyDashboard = () => {
     }
   };
 
+  const extractBlobErrorMessage = async (err, fallbackMessage) => {
+    let errorMessage = err?.response?.data?.message || err?.message || fallbackMessage;
+
+    if (err?.response?.data instanceof Blob) {
+      try {
+        const text = await err.response.data.text();
+        const errorData = JSON.parse(text);
+        if (errorData?.message) {
+          errorMessage = errorData.message;
+        }
+      } catch {
+        // Keep extracted status/fallback message
+      }
+    }
+
+    return errorMessage || fallbackMessage;
+  };
+
   // Download PDF or Image
   const downloadFile = async (
     submissionId,
@@ -459,6 +477,23 @@ const FacultyDashboard = () => {
     fileName,
     imageIndex = null
   ) => {
+    if (!submissionId) {
+      const msg = "Submission reference is missing.";
+      setError(msg);
+      toast?.error(msg);
+      return;
+    }
+
+    if (
+      fileType === "image" &&
+      (imageIndex === null || imageIndex === undefined || Number(imageIndex) < 0)
+    ) {
+      const msg = "Image index is invalid.";
+      setError(msg);
+      toast?.error(msg);
+      return;
+    }
+
     const loadingKey =
       fileType === "image"
         ? `${submissionId}-image-${imageIndex}`
@@ -505,22 +540,9 @@ const FacultyDashboard = () => {
 
       setMessage("File downloaded successfully!");
     } catch (err) {
-      let errorMessage = err.message || "Download failed";
-
-      if (err.response?.data instanceof Blob) {
-        try {
-          const errorData = JSON.parse(
-            await err.response.data.text()
-          );
-
-          errorMessage =
-            errorData.message || errorMessage;
-        } catch {
-          // Keep original error message
-        }
-      }
-
+      const errorMessage = await extractBlobErrorMessage(err, "Download failed");
       setError(errorMessage);
+      toast?.error(errorMessage);
     } finally {
       setDownloadLoading("");
     }
@@ -532,6 +554,18 @@ const FacultyDashboard = () => {
     imageIndex,
     imageName
   ) => {
+    if (
+      !submissionId ||
+      imageIndex === null ||
+      imageIndex === undefined ||
+      Number(imageIndex) < 0
+    ) {
+      const msg = "Image preview reference is invalid.";
+      setError(msg);
+      toast?.error(msg);
+      return;
+    }
+
     try {
       setError("");
       setPreviewLoading(`${submissionId}-${imageIndex}`);
@@ -570,9 +604,12 @@ const FacultyDashboard = () => {
         imageName || "Practical Image"
       );
     } catch (err) {
-      setError(
-        err.message || "Unable to preview image"
+      const errorMessage = await extractBlobErrorMessage(
+        err,
+        "Unable to preview image"
       );
+      setError(errorMessage);
+      toast?.error(errorMessage);
     } finally {
       setPreviewLoading("");
     }

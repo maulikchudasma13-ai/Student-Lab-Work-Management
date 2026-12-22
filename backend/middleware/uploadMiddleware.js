@@ -1,31 +1,12 @@
-
 import multer from "multer";
 import path from "node:path";
-import crypto from "node:crypto";
-import fs from "node:fs";
-import { fileURLToPath } from "node:url";
 
-const currentFile = fileURLToPath(import.meta.url);
-const currentDir = path.dirname(currentFile);
+// Store uploaded submission buffers in memory so controller validates
+// magic bytes and persists files into MongoDB GridFS (survives Render restarts).
+const storage = multer.memoryStorage();
 
-// Automatically create uploads folder
-const uploadDir = path.join(currentDir, "..", "uploads");
-fs.mkdirSync(uploadDir, { recursive: true });
-
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    cb(null, uploadDir);
-  },
-
-  filename: (req, file, cb) => {
-    const extension = path.extname(file.originalname).toLowerCase();
-    cb(null, `${crypto.randomUUID()}${extension}`);
-  },
-});
-
-const fileFilter = (req, file, cb) => {
-  const extension = path.extname(file.originalname).toLowerCase();
-
+const fileFilter = (_req, file, cb) => {
+  const extension = path.extname(file.originalname || "").toLowerCase();
   const mime = String(file.mimetype || "").toLowerCase();
 
   if (
@@ -49,7 +30,7 @@ const fileFilter = (req, file, cb) => {
     return cb(null, true);
   }
 
-  cb(new Error("Only PDF, JPG, JPEG and PNG files are allowed"));
+  return cb(new Error("Only PDF, JPG, JPEG and PNG files are allowed"));
 };
 
 const upload = multer({

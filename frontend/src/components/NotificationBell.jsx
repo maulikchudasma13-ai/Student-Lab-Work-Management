@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Award,
@@ -177,38 +177,103 @@ const NotificationBell = () => {
   const [mobileTop, setMobileTop] = useState(null);
   const [selectedTask, setSelectedTask] = useState(null);
   const rootRef = useRef(null);
+  const inFlightRef = useRef(false);
+  const abortControllerRef = useRef(null);
+  const mountedRef = useRef(true);
   const unreadCount = items.filter(isUnread).length;
 
-  const loadNotifications = async () => {
-    setLoading(true);
-    setError("");
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      abortControllerRef.current?.abort();
+    };
+  }, []);
+
+  const loadNotifications = useCallback(async ({ silent = false } = {}) => {
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
+    if (!silent) {
+      setLoading(true);
+      setError("");
+    }
+
+    const fetchWithRetry = async (attempt = 0) => {
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
+      try {
+        return await api.get("/notifications", {
+          signal: controller.signal,
+        });
+      } catch (err) {
+        const isCanceled =
+          err?.code === "ERR_CANCELED" || err?.name === "CanceledError";
+        const isTransientNetworkError = !isCanceled && !err?.response;
+        if (isTransientNetworkError && attempt === 0 && mountedRef.current) {
+          await new Promise((resolve) => window.setTimeout(resolve, 1200));
+          if (!controller.signal.aborted && mountedRef.current) {
+            return fetchWithRetry(1);
+          }
+        }
+        throw err;
+      }
+    };
+
     try {
-      const response = await api.get("/notifications");
+      const response = await fetchWithRetry(0);
+      if (!mountedRef.current) return;
       setItems(getItems(response.data));
+      setError("");
     } catch (err) {
+      if (
+        !mountedRef.current ||
+        err?.code === "ERR_CANCELED" ||
+        err?.name === "CanceledError"
+      ) {
+        return;
+      }
       setError(err.response?.data?.message || "Unable to load notifications.");
     } finally {
-      setLoading(false);
+      inFlightRef.current = false;
+      if (mountedRef.current) {
+        setLoading(false);
+      }
     }
-  };
+  }, []);
 
   useEffect(() => {
     if (!user) return undefined;
     loadNotifications();
+
     const handleRefresh = () => {
-      loadNotifications();
+      loadNotifications({ silent: true });
     };
+
+    const handleVisibilityChange = () => {
+      if (typeof document !== "undefined" && !document.hidden) {
+        loadNotifications({ silent: true });
+      }
+    };
+
     window.addEventListener("slwm:refresh-notifications", handleRefresh);
-    const interval = setInterval(loadNotifications, 30000);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    const interval = setInterval(() => {
+      if (typeof document === "undefined" || !document.hidden) {
+        loadNotifications({ silent: true });
+      }
+    }, 30000);
+
     return () => {
       window.removeEventListener("slwm:refresh-notifications", handleRefresh);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
       clearInterval(interval);
+      abortControllerRef.current?.abort();
     };
-  }, [user]);
+  }, [user, loadNotifications]);
 
   useEffect(() => {
     if (open && user) loadNotifications();
-  }, [open, user]);
+  }, [open, user, loadNotifications]);
 
   useEffect(() => {
     const updatePosition = () => {
