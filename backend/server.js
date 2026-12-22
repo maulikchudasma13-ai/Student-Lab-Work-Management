@@ -18,19 +18,37 @@ import { getOpenRouterConfig } from "./services/openRouterService.js";
 const app = express();
 app.set("trust proxy", 1);
 
-const normalizeOrigin = (value) =>
-  String(value || "")
+const normalizeOrigin = (value) => {
+  const cleaned = String(value || "")
     .trim()
+    .replace(/^["']|["']$/g, "")
     .replace(/\/+$/, "");
+
+  if (!cleaned) return "";
+
+  try {
+    const parsed = new URL(cleaned);
+    return `${parsed.protocol}//${parsed.host}`.toLowerCase();
+  } catch {
+    return cleaned.toLowerCase();
+  }
+};
+
+const LOCAL_DEV_ORIGIN_RE = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i;
 
 const configuredOrigins = [
   ...(process.env.CLIENT_URL ? process.env.CLIENT_URL.split(",") : []),
+  ...(process.env.FRONTEND_URL ? process.env.FRONTEND_URL.split(",") : []),
   ...(process.env.CORS_ORIGINS ? process.env.CORS_ORIGINS.split(",") : []),
   "https://student-lab-frontend.onrender.com",
   "http://localhost:5173",
   "http://127.0.0.1:5173",
   "http://localhost:5174",
   "http://127.0.0.1:5174",
+  "http://localhost:4173",
+  "http://127.0.0.1:4173",
+  "http://localhost:3000",
+  "http://127.0.0.1:3000",
   "http://10.49.84.112:5173",
   "http://10.49.84.112:5174",
 ]
@@ -39,20 +57,36 @@ const configuredOrigins = [
 
 const allowedOrigins = new Set(configuredOrigins);
 
-// CORS Configuration
-app.use(
-  cors({
-    origin: (origin, callback) => {
-      if (!origin) return callback(null, true);
-      const normalized = normalizeOrigin(origin);
-      if (allowedOrigins.has(normalized)) {
-        return callback(null, true);
-      }
-      return callback(new Error("Origin not allowed by CORS"));
-    },
-    credentials: true,
-  })
-);
+const isAllowedOrigin = (origin) => {
+  const normalized = normalizeOrigin(origin);
+  if (!normalized) return false;
+  return allowedOrigins.has(normalized) || LOCAL_DEV_ORIGIN_RE.test(normalized);
+};
+
+const corsOptions = {
+  origin: (origin, callback) => {
+    if (!origin) return callback(null, true);
+    if (isAllowedOrigin(origin)) {
+      return callback(null, true);
+    }
+    return callback(new Error("Origin not allowed by CORS"));
+  },
+  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+  allowedHeaders: [
+    "Content-Type",
+    "Authorization",
+    "Accept",
+    "X-Requested-With",
+    "Cache-Control",
+  ],
+  exposedHeaders: ["Content-Disposition"],
+  credentials: true,
+  optionsSuccessStatus: 200,
+};
+
+// CORS Configuration (registered before all routes, including OPTIONS preflight)
+app.use(cors(corsOptions));
+app.options("/{*splat}", cors(corsOptions));
 
 app.use(express.json({ limit: "2mb" }));
 

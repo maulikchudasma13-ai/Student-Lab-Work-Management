@@ -1,15 +1,36 @@
 import axios from "axios";
 
-const apiHost =
-  typeof window !== "undefined" ? window.location.hostname : "localhost";
+const PRODUCTION_API_URL = "https://student-lab-backend.onrender.com/api";
 
-const rawEnvUrl = String(import.meta.env.VITE_API_URL || "").trim();
-const normalizedEnvUrl = rawEnvUrl.replace(/\/+$/, "");
+const resolveApiBaseURL = () => {
+  const rawEnvUrl = String(import.meta.env.VITE_API_URL || "")
+    .trim()
+    .replace(/^["']|["']$/g, "");
 
-const apiBaseURL = normalizedEnvUrl || `http://${apiHost}:5000/api`;
+  if (rawEnvUrl) {
+    const stripped = rawEnvUrl.replace(/\/+$/, "");
+    return stripped.endsWith("/api") ? stripped : `${stripped}/api`;
+  }
+
+  if (typeof window !== "undefined") {
+    const hostname = window.location.hostname;
+    const isLocalNetwork =
+      hostname === "localhost" ||
+      hostname === "127.0.0.1" ||
+      /^(\d{1,3}\.){3}\d{1,3}$/.test(hostname);
+
+    if (isLocalNetwork) {
+      return `http://${hostname}:5000/api`;
+    }
+
+    return PRODUCTION_API_URL;
+  }
+
+  return "http://localhost:5000/api";
+};
 
 const api = axios.create({
-  baseURL: apiBaseURL,
+  baseURL: resolveApiBaseURL(),
   timeout: 30000,
   headers: { "Content-Type": "application/json" },
 });
