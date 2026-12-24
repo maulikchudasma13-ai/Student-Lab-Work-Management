@@ -2,6 +2,7 @@ import { useState } from "react";
 import { UserPlus } from "lucide-react";
 import api from "../api/axios";
 import { useToast } from "../context/ToastContext";
+import { MotionCard } from "./MotionPrimitives";
 
 const INITIAL_STUDENT_FORM = {
   name: "",
@@ -55,7 +56,7 @@ const CreateStudentCard = ({
   };
 
   return (
-    <section id={id} className="dashboard-card">
+    <MotionCard id={id} className="dashboard-card">
       <h2 style={{ display: "flex", alignItems: "center", gap: "8px" }}>
         <UserPlus size={20} aria-hidden="true" />
         <span>{title}</span>
@@ -123,7 +124,7 @@ const CreateStudentCard = ({
           <span>{submitting ? "Creating User..." : "Create Student User"}</span>
         </button>
       </form>
-    </section>
+    </MotionCard>
   );
 };
 

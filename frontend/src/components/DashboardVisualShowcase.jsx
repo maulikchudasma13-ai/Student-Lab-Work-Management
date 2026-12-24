@@ -47,9 +47,8 @@ const VisualCard = ({ item, index }) => {
       className="visual-showcase-item"
       initial={{ opacity: 0, y: 14 }}
       whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, amount: "some" }}
-      transition={{ duration: 0.35, delay: index * 0.06, ease: [0.22, 1, 0.36, 1] }}
-      whileHover={{ y: -3 }}
+      viewport={{ once: true, amount: 0.08 }}
+      transition={{ duration: 0.3, delay: Math.min(index * 0.06, 0.14), ease: [0.22, 1, 0.36, 1] }}
     >
       <div className="visual-media-frame">
         {!failed ? (
@@ -57,6 +56,9 @@ const VisualCard = ({ item, index }) => {
             src={item.image}
             alt={item.alt}
             loading="lazy"
+            decoding="async"
+            width="640"
+            height="400"
             className="visual-media-img"
             onError={() => setFailed(true)}
           />

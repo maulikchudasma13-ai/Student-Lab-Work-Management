@@ -1,5 +1,5 @@
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import { motion } from "motion/react";
@@ -12,7 +12,9 @@ import AnimatedCounter from "../components/AnimatedCounter";
 import HeroBanner from "../components/HeroBanner";
 import AIStudyPromoCard from "../components/AIStudyPromoCard";
 import DashboardVisualShowcase from "../components/DashboardVisualShowcase";
-import { MotionModal } from "../components/MotionPrimitives";
+import PaginationControls from "../components/PaginationControls";
+import StudentFlipCard from "../components/StudentFlipCard";
+import { MotionCard, MotionModal, TiltStatCard } from "../components/MotionPrimitives";
 import QuizReviewBreakdown from "../components/QuizReviewBreakdown";
 import ProfilePhotoCard from "../components/ProfilePhotoCard";
 import UserAvatar from "../components/UserAvatar";
@@ -67,6 +69,8 @@ const StudentDashboard = () => {
   const [learningAnalytics, setLearningAnalytics] = useState(null);
   const [quizHistoryError, setQuizHistoryError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
+  const [submissionPage, setSubmissionPage] = useState(1);
+  const [subjectCardPage, setSubjectCardPage] = useState(1);
 
   // Detail Modals (Personal Own Data Only)
   const [selectedSubjectDetail, setSelectedSubjectDetail] = useState(null);
@@ -546,6 +550,108 @@ const StudentDashboard = () => {
     ? Math.min(100, (completedPracticalCount / practicals.length) * 100)
     : 0;
 
+  useEffect(() => {
+    setSubmissionPage(1);
+  }, [submissions.length]);
+
+  useEffect(() => {
+    setSubjectCardPage(1);
+  }, [subjects.length]);
+
+  const studentSubjectCards = useMemo(
+    () =>
+      subjects.map((sub) => {
+        const subId = String(sub._id);
+        const subAtt = attendanceRecords.filter(
+          (r) => String(r.subjectId?._id || r.subjectId) === subId
+        );
+        const presentOrLate = subAtt.filter(
+          (r) => r.status === "present" || r.status === "late"
+        ).length;
+        const attPct = subAtt.length
+          ? `${((presentOrLate / subAtt.length) * 100).toFixed(1)}%`
+          : "0%";
+
+        const subPracticalIds = new Set(
+          practicals
+            .filter((p) => String(p.subjectId?._id || p.subjectId) === subId)
+            .map((p) => String(p._id))
+        );
+        const reviewedSubs = submissions.filter(
+          (s) =>
+            subPracticalIds.has(String(s.practicalId?._id || s.practicalId)) &&
+            String(s.status || "").toLowerCase() === "reviewed" &&
+            Number.isFinite(Number(s.marks))
+        );
+        const practicalText = reviewedSubs.length
+          ? `Avg ${(
+              reviewedSubs.reduce((acc, s) => acc + Number(s.marks), 0) /
+              reviewedSubs.length
+            ).toFixed(1)} marks`
+          : "No reviewed labs";
+
+        const subQuizIds = new Set(
+          quizzes
+            .filter((q) => String(q.subjectId?._id || q.subjectId) === subId)
+            .map((q) => String(q._id))
+        );
+        const subQuizzesDone = quizAttempts.filter((a) => {
+          const st = String(a?.status || "").toLowerCase();
+          return (
+            (st === "submitted" || st === "auto_submitted") &&
+            a?.submittedAt &&
+            subQuizIds.has(String(a.quizId?._id || a.quizId))
+          );
+        });
+        const mcqText = subQuizzesDone.length
+          ? `MCQ ${(
+              subQuizzesDone.reduce((acc, a) => {
+                const total = Number(a.totalMarks || 0);
+                const p =
+                  a.percentage !== undefined && a.percentage !== null
+                    ? Number(a.percentage)
+                    : total > 0
+                      ? (Number(a.score || 0) / total) * 100
+                      : 0;
+                return acc + p;
+              }, 0) / subQuizzesDone.length
+            ).toFixed(1)}% (${subQuizzesDone.length})`
+          : "No MCQ scores";
+
+        return {
+          subject: sub,
+          subId,
+          practicalText,
+          mcqText,
+          attendancePctText: attPct,
+          attendanceDetail: `${presentOrLate}/${subAtt.length} sessions`,
+        };
+      }),
+    [subjects, attendanceRecords, practicals, submissions, quizzes, quizAttempts]
+  );
+
+  const SUBMISSION_PAGE_SIZE = 8;
+  const totalSubmissionPages = Math.max(
+    1,
+    Math.ceil(submissions.length / SUBMISSION_PAGE_SIZE)
+  );
+  const safeSubmissionPage = Math.min(submissionPage, totalSubmissionPages);
+  const paginatedSubmissions = submissions.slice(
+    (safeSubmissionPage - 1) * SUBMISSION_PAGE_SIZE,
+    safeSubmissionPage * SUBMISSION_PAGE_SIZE
+  );
+
+  const SUBJECT_CARD_SIZE = 6;
+  const totalSubjectCardPages = Math.max(
+    1,
+    Math.ceil(studentSubjectCards.length / SUBJECT_CARD_SIZE)
+  );
+  const safeSubjectCardPage = Math.min(subjectCardPage, totalSubjectCardPages);
+  const paginatedSubjectCards = studentSubjectCards.slice(
+    (safeSubjectCardPage - 1) * SUBJECT_CARD_SIZE,
+    safeSubjectCardPage * SUBJECT_CARD_SIZE
+  );
+
   const downloadCertificateFromDashboard = async (attempt) => {
     try {
       await generateMcqCertificate({
@@ -623,7 +729,7 @@ const StudentDashboard = () => {
 
         {/* DASHBOARD STATISTICS */}
         <div className="dashboard-stats">
-          <div className="dashboard-card">
+          <TiltStatCard className="dashboard-card">
             <div className="stat-card-header">
               <p>Enrolled Subjects</p>
               <span className="stat-icon-badge" aria-hidden="true">
@@ -631,9 +737,9 @@ const StudentDashboard = () => {
               </span>
             </div>
             <h3><AnimatedCounter value={subjects.length} /></h3>
-          </div>
+          </TiltStatCard>
 
-          <div className="dashboard-card">
+          <TiltStatCard className="dashboard-card">
             <div className="stat-card-header">
               <p>Available Practicals</p>
               <span className="stat-icon-badge is-teal" aria-hidden="true">
@@ -641,9 +747,9 @@ const StudentDashboard = () => {
               </span>
             </div>
             <h3><AnimatedCounter value={practicals.length} /></h3>
-          </div>
+          </TiltStatCard>
 
-          <div className="dashboard-card">
+          <TiltStatCard className="dashboard-card">
             <div className="stat-card-header">
               <p>Pending Work</p>
               <span className="stat-icon-badge is-amber" aria-hidden="true">
@@ -651,9 +757,9 @@ const StudentDashboard = () => {
               </span>
             </div>
             <h3><AnimatedCounter value={pendingWorkCount} /></h3>
-          </div>
+          </TiltStatCard>
 
-          <div className="dashboard-card">
+          <TiltStatCard className="dashboard-card">
             <div className="stat-card-header">
               <p>Completed Work</p>
               <span className="stat-icon-badge is-green" aria-hidden="true">
@@ -665,7 +771,7 @@ const StudentDashboard = () => {
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, marginBottom: 5 }}>
                 <span>Completion Progress</span>
                 <strong>
-                  <AnimatedCounter value={practicalCompletionPercent} decimals={0} suffix="%" duration={0.7} />
+                  <AnimatedCounter value={practicalCompletionPercent} decimals={0} suffix="%" duration={0.45} />
                 </strong>
               </div>
               <div
@@ -680,7 +786,7 @@ const StudentDashboard = () => {
                   initial={{ scaleX: 0 }}
                   whileInView={{ scaleX: 1 }}
                   viewport={{ once: true, amount: "some" }}
-                  transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
+                  transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
                   style={{
                     width: `${practicalCompletionPercent}%`,
                     height: "100%",
@@ -691,9 +797,9 @@ const StudentDashboard = () => {
                 />
               </div>
             </div>
-          </div>
+          </TiltStatCard>
 
-          <div className="dashboard-card">
+          <TiltStatCard className="dashboard-card">
             <div className="stat-card-header">
               <p>My Submissions</p>
               <span className="stat-icon-badge is-teal" aria-hidden="true">
@@ -702,9 +808,9 @@ const StudentDashboard = () => {
             </div>
             <h3><AnimatedCounter value={submissions.length} /></h3>
             <small>{reviewedSubmissionsCount} reviewed</small>
-          </div>
+          </TiltStatCard>
 
-          <div className="dashboard-card">
+          <TiltStatCard className="dashboard-card">
             <div className="stat-card-header">
               <p>Quiz Performance</p>
               <span className="stat-icon-badge" aria-hidden="true">
@@ -713,11 +819,11 @@ const StudentDashboard = () => {
             </div>
             <h3><AnimatedCounter value={averagePercentage} decimals={1} suffix="%" /></h3>
             <small>{completedQuizAttempts.length} MCQ(s) completed</small>
-          </div>
+          </TiltStatCard>
         </div>
 
         {/* QUICK ACTIONS */}
-        <section className="dashboard-card" aria-label="Student Quick Actions">
+        <MotionCard className="dashboard-card" aria-label="Student Quick Actions">
           <div className="section-title-row">
             <h2>
               <Sparkles size={20} className="section-title-icon" aria-hidden="true" />
@@ -795,10 +901,10 @@ const StudentDashboard = () => {
               <span>AI Assistant</span>
             </button>
           </div>
-        </section>
+        </MotionCard>
 
         {/* STUDENT PERSONAL PROFILE, PHOTO & DEPARTMENT SNAPSHOT (CLICK TO INSPECT) */}
-        <section className="dashboard-card" aria-label="Student Profile and Photo Management">
+        <MotionCard className="dashboard-card" aria-label="Student Profile and Photo Management">
           <div className="department-info-banner" style={{ marginBottom: 16 }}>
             <div className="department-info-title">
               <UserAvatar
@@ -851,10 +957,10 @@ const StudentDashboard = () => {
             title="My Student Profile Photo"
             subtitle="Upload, preview before saving, replace, or delete your own profile photo (JPG, JPEG, PNG, WEBP · max 2 MB)."
           />
-        </section>
+        </MotionCard>
 
         {/* ASSIGNED SYLLABI & START LEARNING */}
-        <section id="assigned-syllabi" className="dashboard-card">
+        <MotionCard id="assigned-syllabi" className="dashboard-card">
           <div className="section-title-row">
             <div>
               <h2 style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -926,7 +1032,7 @@ const StudentDashboard = () => {
                     >
                       <div
                         className="slwm-upload-progress-fill"
-                        style={{ width: `${pct}%` }}
+                        style={{ transform: `scaleX(${pct / 100})` }}
                       />
                     </div>
 
@@ -945,10 +1051,10 @@ const StudentDashboard = () => {
               })}
             </div>
           )}
-        </section>
+        </MotionCard>
 
         {/* STUDENT READING ANALYTICS */}
-        <section id="student-reading-analytics" className="dashboard-card">
+        <MotionCard id="student-reading-analytics" className="dashboard-card">
           <div className="section-title-row">
             <div>
               <h2 style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -1069,7 +1175,7 @@ const StudentDashboard = () => {
               </table>
             </div>
           )}
-        </section>
+        </MotionCard>
 
         <AIStudyPromoCard role="student" />
 
@@ -1077,7 +1183,7 @@ const StudentDashboard = () => {
         <DashboardVisualShowcase />
 
         {/* MY ATTENDANCE SUMMARY & RECORDS */}
-        <section id="my-attendance" className="dashboard-card">
+        <MotionCard id="my-attendance" className="dashboard-card">
           <div className="section-title-row">
             <div>
               <h2 style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -1159,10 +1265,58 @@ const StudentDashboard = () => {
               </table>
             </div>
           )}
-        </section>
+        </MotionCard>
+
+        {/* STUDENT SUBJECT 3D FLIP CARDS (MARKS & ATTENDANCE) */}
+        {studentSubjectCards.length > 0 && (
+          <MotionCard id="student-subject-cards" className="dashboard-card">
+            <div className="section-title-row">
+              <div>
+                <h2 style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <Award size={20} className="section-title-icon" aria-hidden="true" />
+                  <span>My Academic Cards — Marks &amp; Attendance ({studentSubjectCards.length})</span>
+                </h2>
+                <small style={{ color: "var(--color-muted)" }}>
+                  Click or tap any card to flip 3D and inspect your marks &amp; attendance for that subject.
+                </small>
+              </div>
+            </div>
+
+            <div className="slwm-flip-grid">
+              {paginatedSubjectCards.map((entry) => (
+                <StudentFlipCard
+                  key={`stu-flip-${entry.subId}`}
+                  title={entry.subject.name}
+                  subtitle={entry.subject.subjectCode || "SUBJECT"}
+                  metaLine={[
+                    `Sem ${entry.subject.semester || 1}`,
+                    entry.subject.facultyId?.name || "Faculty",
+                  ].join(" · ")}
+                  avatarSrc={user?.profilePhoto}
+                  avatarName={user?.name || entry.subject.name}
+                  practicalText={entry.practicalText}
+                  mcqText={entry.mcqText}
+                  attendancePctText={entry.attendancePctText}
+                  attendanceDetail={entry.attendanceDetail}
+                  onViewDetails={() => setSelectedSubjectDetail(entry.subject)}
+                  detailButtonLabel="Subject Details"
+                />
+              ))}
+            </div>
+
+            <PaginationControls
+              page={safeSubjectCardPage}
+              totalPages={totalSubjectCardPages}
+              totalItems={studentSubjectCards.length}
+              pageSize={SUBJECT_CARD_SIZE}
+              onPageChange={setSubjectCardPage}
+              itemLabel="subjects"
+            />
+          </MotionCard>
+        )}
 
         {/* ENROLLED SUBJECTS & RECENT NOTIFICATIONS */}
-        <section className="highlights-grid" aria-label="Enrolled Subjects and Recent Notifications">
+        <MotionCard className="highlights-grid" aria-label="Enrolled Subjects and Recent Notifications">
           <div className="dashboard-card" style={{ marginBottom: 0 }}>
             <h3 style={{ display: "flex", alignItems: "center", gap: 8 }}>
               <BookOpen size={18} aria-hidden="true" />
@@ -1229,10 +1383,10 @@ const StudentDashboard = () => {
               </div>
             )}
           </div>
-        </section>
+        </MotionCard>
 
         {/* PENDING WORK & EARNED CERTIFICATES */}
-        <section
+        <MotionCard
           id="earned-certificates"
           className="highlights-grid"
           style={{ marginTop: 20 }}
@@ -1350,10 +1504,10 @@ const StudentDashboard = () => {
               </div>
             )}
           </div>
-        </section>
+        </MotionCard>
 
         {/* MY MCQ ANALYTICS */}
-        <section className="dashboard-card" style={{ marginTop: 20 }}>
+        <MotionCard className="dashboard-card" style={{ marginTop: 20 }}>
           <div className="section-title-row">
             <h2>
               <BarChart3 size={21} />
@@ -1552,7 +1706,7 @@ const StudentDashboard = () => {
               </div>
             </>
           )}
-        </section>
+        </MotionCard>
 
         {/* ERROR AND SUCCESS MESSAGES */}
         {error && (
@@ -1564,7 +1718,7 @@ const StudentDashboard = () => {
         )}
 
         {/* AVAILABLE PRACTICALS */}
-        <section id="available-practicals" className="dashboard-card">
+        <MotionCard id="available-practicals" className="dashboard-card">
 
           <h2 style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <ClipboardList size={20} className="section-title-icon" aria-hidden="true" />
@@ -1611,10 +1765,10 @@ const StudentDashboard = () => {
             </p>
           )}
 
-        </section>
+        </MotionCard>
 
         {/* SUBMIT PRACTICAL */}
-        <section id="submit-practical" className="dashboard-card">
+        <MotionCard id="submit-practical" className="dashboard-card">
 
           <h2 style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <Send size={20} className="section-title-icon" aria-hidden="true" />
@@ -1779,10 +1933,10 @@ const StudentDashboard = () => {
 
           </form>
 
-        </section>
+        </MotionCard>
 
         {/* MY SUBMISSION STATUS */}
-        <section id="submission-status" className="dashboard-card">
+        <MotionCard id="submission-status" className="dashboard-card">
 
           <div className="section-title-row">
 
@@ -1802,7 +1956,7 @@ const StudentDashboard = () => {
 
           </div>
 
-          {submissions.map((item) => {
+          {paginatedSubmissions.map((item) => {
 
             const status = String(
               item.status || "pending"
@@ -1900,7 +2054,16 @@ const StudentDashboard = () => {
             </div>
           )}
 
-        </section>
+          <PaginationControls
+            page={safeSubmissionPage}
+            totalPages={totalSubmissionPages}
+            totalItems={submissions.length}
+            pageSize={SUBMISSION_PAGE_SIZE}
+            onPageChange={setSubmissionPage}
+            itemLabel="submissions"
+          />
+
+        </MotionCard>
 
       </main>
 

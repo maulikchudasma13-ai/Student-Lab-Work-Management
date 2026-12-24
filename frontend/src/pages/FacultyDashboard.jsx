@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import api from "../api/axios";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
@@ -14,8 +14,15 @@ import FacultyFeedbackResultsPanel from "../components/FacultyFeedbackResultsPan
 import ProfilePhotoCard from "../components/ProfilePhotoCard";
 import UserAvatar from "../components/UserAvatar";
 import PhotoPreviewModal from "../components/PhotoPreviewModal";
-import { MotionModal } from "../components/MotionPrimitives";
+import PaginationControls from "../components/PaginationControls";
+import StudentFlipCard from "../components/StudentFlipCard";
+import { MotionCard, MotionModal, TiltStatCard } from "../components/MotionPrimitives";
+import { buildStudentMetricsMap } from "../utils/studentMetrics";
 import heroFacultyImg from "../assets/backgrounds/hero-faculty.webp";
+
+const TABLE_PAGE_SIZE = 10;
+const CARD_PAGE_SIZE = 6;
+const SUBMISSION_PAGE_SIZE = 8;
 import {
   BadgeCheck,
   BarChart3,
@@ -72,6 +79,10 @@ const FacultyDashboard = () => {
   const [submissions, setSubmissions] = useState([]);
   const [allPracticalSubmissions, setAllPracticalSubmissions] = useState([]);
   const [totalSubmissionsCount, setTotalSubmissionsCount] = useState(0);
+  const [attendanceRecords, setAttendanceRecords] = useState([]);
+  const [studentPage, setStudentPage] = useState(1);
+  const [photoCardPage, setPhotoCardPage] = useState(1);
+  const [submissionPage, setSubmissionPage] = useState(1);
 
   // Filters & Permitted Detail Modals
   const [studentSearch, setStudentSearch] = useState("");
@@ -122,7 +133,7 @@ const FacultyDashboard = () => {
       setAnalyticsLoading(true);
       setAnalyticsError("");
 
-      const [subjectRes, practicalRes, studentRes, quizRes, authorizedPhotoRes] =
+      const [subjectRes, practicalRes, studentRes, quizRes, authorizedPhotoRes, attendanceRes] =
         await Promise.all([
           api.get("/subjects"),
           api.get("/practicals"),
@@ -131,6 +142,9 @@ const FacultyDashboard = () => {
           api.get("/users/authorized-students/photos").catch(() => ({
             data: { students: [] },
           })),
+          api.get("/attendance").catch(() => ({
+            data: { records: [] },
+          })),
         ]);
 
       const loadedPracticals = practicalRes.data.practicals || [];
@@ -138,6 +152,7 @@ const FacultyDashboard = () => {
       setPracticals(loadedPracticals);
       setStudents(studentRes.data.students || []);
       setAuthorizedStudentPhotos(authorizedPhotoRes.data?.students || []);
+      setAttendanceRecords(attendanceRes.data?.records || []);
 
       // Load all student submissions across faculty practicals for counts & recent activity
       const submissionGroups = await Promise.all(
@@ -904,6 +919,58 @@ const FacultyDashboard = () => {
     );
   });
 
+  useEffect(() => {
+    setStudentPage(1);
+  }, [studentSearch, studentDeptFilter, students.length]);
+
+  useEffect(() => {
+    setPhotoCardPage(1);
+  }, [authorizedPhotoSearch, authorizedStudentPhotos.length]);
+
+  useEffect(() => {
+    setSubmissionPage(1);
+  }, [selectedPracticalId, submissions.length]);
+
+  const studentMetricsMap = useMemo(
+    () =>
+      buildStudentMetricsMap({
+        submissions: allPracticalSubmissions,
+        quizAttempts,
+        attendanceRecords,
+      }),
+    [allPracticalSubmissions, quizAttempts, attendanceRecords]
+  );
+
+  const totalStudentPages = Math.max(
+    1,
+    Math.ceil(filteredStudents.length / TABLE_PAGE_SIZE)
+  );
+  const safeStudentPage = Math.min(studentPage, totalStudentPages);
+  const paginatedStudents = filteredStudents.slice(
+    (safeStudentPage - 1) * TABLE_PAGE_SIZE,
+    safeStudentPage * TABLE_PAGE_SIZE
+  );
+
+  const totalPhotoCardPages = Math.max(
+    1,
+    Math.ceil(filteredAuthorizedPhotoStudents.length / CARD_PAGE_SIZE)
+  );
+  const safePhotoCardPage = Math.min(photoCardPage, totalPhotoCardPages);
+  const paginatedAuthorizedStudents = filteredAuthorizedPhotoStudents.slice(
+    (safePhotoCardPage - 1) * CARD_PAGE_SIZE,
+    safePhotoCardPage * CARD_PAGE_SIZE
+  );
+
+  const totalSubmissionPages = Math.max(
+    1,
+    Math.ceil(submissions.length / SUBMISSION_PAGE_SIZE)
+  );
+  const safeSubmissionPage = Math.min(submissionPage, totalSubmissionPages);
+  const paginatedSubmissions = submissions.slice(
+    (safeSubmissionPage - 1) * SUBMISSION_PAGE_SIZE,
+    safeSubmissionPage * SUBMISSION_PAGE_SIZE
+  );
+
   const openStudentDetail = async (student) => {
     setSelectedStudentDetail({
       student,
@@ -978,7 +1045,7 @@ const FacultyDashboard = () => {
 
         {/* DASHBOARD STATISTICS */}
         <div className="dashboard-stats">
-          <div className="dashboard-card">
+          <TiltStatCard className="dashboard-card">
             <div className="stat-card-header">
               <p>Assigned Subjects</p>
               <span className="stat-icon-badge" aria-hidden="true">
@@ -986,9 +1053,9 @@ const FacultyDashboard = () => {
               </span>
             </div>
             <h3><AnimatedCounter value={subjects.length} /></h3>
-          </div>
+          </TiltStatCard>
 
-          <div className="dashboard-card">
+          <TiltStatCard className="dashboard-card">
             <div className="stat-card-header">
               <p>Total Practicals</p>
               <span className="stat-icon-badge is-teal" aria-hidden="true">
@@ -996,9 +1063,9 @@ const FacultyDashboard = () => {
               </span>
             </div>
             <h3><AnimatedCounter value={practicals.length} /></h3>
-          </div>
+          </TiltStatCard>
 
-          <div className="dashboard-card">
+          <TiltStatCard className="dashboard-card">
             <div className="stat-card-header">
               <p>Student Submissions</p>
               <span className="stat-icon-badge" aria-hidden="true">
@@ -1006,9 +1073,9 @@ const FacultyDashboard = () => {
               </span>
             </div>
             <h3><AnimatedCounter value={totalSubmissionsCount} /></h3>
-          </div>
+          </TiltStatCard>
 
-          <div className="dashboard-card">
+          <TiltStatCard className="dashboard-card">
             <div className="stat-card-header">
               <p>Pending Reviews</p>
               <span className="stat-icon-badge is-amber" aria-hidden="true">
@@ -1016,9 +1083,9 @@ const FacultyDashboard = () => {
               </span>
             </div>
             <h3><AnimatedCounter value={pendingReviewsCount} /></h3>
-          </div>
+          </TiltStatCard>
 
-          <div className="dashboard-card">
+          <TiltStatCard className="dashboard-card">
             <div className="stat-card-header">
               <p>Approved Submissions</p>
               <span className="stat-icon-badge is-green" aria-hidden="true">
@@ -1026,9 +1093,9 @@ const FacultyDashboard = () => {
               </span>
             </div>
             <h3><AnimatedCounter value={approvedSubmissionsCount} /></h3>
-          </div>
+          </TiltStatCard>
 
-          <div className="dashboard-card">
+          <TiltStatCard className="dashboard-card">
             <div className="stat-card-header">
               <p>Total Students</p>
               <span className="stat-icon-badge is-teal" aria-hidden="true">
@@ -1036,11 +1103,11 @@ const FacultyDashboard = () => {
               </span>
             </div>
             <h3><AnimatedCounter value={students.length} /></h3>
-          </div>
+          </TiltStatCard>
         </div>
 
         {/* QUICK ACTIONS */}
-        <section className="dashboard-card" aria-label="Faculty Quick Actions">
+        <MotionCard className="dashboard-card" aria-label="Faculty Quick Actions">
           <div className="section-title-row">
             <h2>
               <Sparkles size={20} className="section-title-icon" aria-hidden="true" />
@@ -1122,18 +1189,18 @@ const FacultyDashboard = () => {
               <span>AI Assistant</span>
             </button>
           </div>
-        </section>
+        </MotionCard>
 
         {/* FACULTY PROFILE PHOTO */}
-        <section id="my-profile-photo" className="dashboard-card">
+        <MotionCard id="my-profile-photo" className="dashboard-card">
           <ProfilePhotoCard
             title="My Faculty Profile Photo"
             subtitle="Upload, preview before saving, replace, or remove your faculty profile photo displayed across the header and profile."
           />
-        </section>
+        </MotionCard>
 
         {/* DEPARTMENT & ASSIGNED SUBJECTS (CLICK TO VIEW DETAILS) */}
-        <section id="assigned-subjects" className="dashboard-card">
+        <MotionCard id="assigned-subjects" className="dashboard-card">
           <div className="section-title-row">
             <div>
               <h2 style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -1179,7 +1246,7 @@ const FacultyDashboard = () => {
               })}
             </div>
           )}
-        </section>
+        </MotionCard>
 
         <AIStudyPromoCard role="faculty" />
 
@@ -1187,7 +1254,7 @@ const FacultyDashboard = () => {
         <DashboardVisualShowcase />
 
         {/* LIVE HIGHLIGHTS: ACTIVE DEADLINES & RECENT STUDENT ACTIVITIES */}
-        <section className="highlights-grid" aria-label="Faculty Highlights">
+        <MotionCard className="highlights-grid" aria-label="Faculty Highlights">
           <div className="dashboard-card" style={{ marginBottom: 0 }}>
             <h3>Active Practical Deadlines</h3>
             {practicals.length === 0 ? (
@@ -1235,10 +1302,10 @@ const FacultyDashboard = () => {
               </div>
             )}
           </div>
-        </section>
+        </MotionCard>
 
         {/* FACULTY MCQ ANALYTICS */}
-        <section id="mcq-analytics" className="dashboard-card" style={{ marginTop: "20px" }}>
+        <MotionCard id="mcq-analytics" className="dashboard-card" style={{ marginTop: "20px" }}>
           <div className="section-title-row" style={{ alignItems: "center", flexWrap: "wrap", gap: "12px" }}>
             <div>
               <h2 style={{ display: "flex", alignItems: "center", gap: "8px" }}>
@@ -1426,7 +1493,7 @@ const FacultyDashboard = () => {
           <p style={{ fontSize: "12px", color: "var(--text-secondary, #64748b)", marginTop: "14px" }}>
             Analytics includes only quizzes and results accessible to the signed-in faculty account. In-progress attempts are counted in Total Attempts but excluded from score, pass-rate, monthly completion and ranking calculations.
           </p>
-        </section>
+        </MotionCard>
 
         {/* MONTHLY STUDENT FEEDBACK RESULTS */}
         <FacultyFeedbackResultsPanel />
@@ -1455,7 +1522,7 @@ const FacultyDashboard = () => {
         {/* CREATE PRACTICAL AND CREATE STUDENT USER */}
         <div className="dashboard-grid">
           {/* CREATE PRACTICAL */}
-          <section id="create-practical-section" className="dashboard-card">
+          <MotionCard id="create-practical-section" className="dashboard-card">
 
             <h2 style={{ display: "flex", alignItems: "center", gap: "8px" }}>
               <FilePlus2 size={20} className="section-title-icon" aria-hidden="true" />
@@ -1616,7 +1683,7 @@ const FacultyDashboard = () => {
 
           </form>
 
-          </section>
+          </MotionCard>
 
           {/* CREATE STUDENT USER */}
           <CreateStudentCard
@@ -1644,7 +1711,7 @@ const FacultyDashboard = () => {
         />
 
         {/* REGISTERED STUDENTS */}
-        <section className="dashboard-card">
+        <MotionCard className="dashboard-card">
           <div className="section-title-row">
             <h2>
               <Users size={20} className="section-title-icon" aria-hidden="true" />
@@ -1699,7 +1766,7 @@ const FacultyDashboard = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredStudents.map((student) => (
+                  {paginatedStudents.map((student) => (
                     <tr
                       key={student._id}
                       className="clickable-row"
@@ -1750,20 +1817,29 @@ const FacultyDashboard = () => {
               </table>
             </div>
           )}
-        </section>
 
-        {/* AUTHORIZED CLASS STUDENT PHOTOS */}
-        <section id="authorized-student-photos" className="dashboard-card">
+          <PaginationControls
+            page={safeStudentPage}
+            totalPages={totalStudentPages}
+            totalItems={filteredStudents.length}
+            pageSize={TABLE_PAGE_SIZE}
+            onPageChange={setStudentPage}
+            itemLabel="students"
+          />
+        </MotionCard>
+
+        {/* AUTHORIZED CLASS STUDENT CARDS (3D FLIP: MARKS & ATTENDANCE) */}
+        <MotionCard id="authorized-student-photos" className="dashboard-card">
           <div className="section-title-row">
             <div>
               <h2 style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <Camera size={20} className="section-title-icon" aria-hidden="true" />
                 <span>
-                  Authorized Class Student Photos ({filteredAuthorizedPhotoStudents.length})
+                  Student Cards — Marks, Attendance &amp; Photos ({filteredAuthorizedPhotoStudents.length})
                 </span>
               </h2>
               <small style={{ color: "var(--color-muted)" }}>
-                Scoped to students enrolled in your assigned subjects, practicals, quizzes, or lab attendance. Modifying student photos remains restricted to Admin.
+                Scoped to students enrolled in your assigned subjects, practicals, quizzes, or lab attendance. Click any card to flip 3D and view marks &amp; attendance.
               </small>
             </div>
           </div>
@@ -1788,40 +1864,42 @@ const FacultyDashboard = () => {
                 : "No authorized class students match your search."}
             </p>
           ) : (
-            <div className="slwm-photo-gallery-grid">
-              {filteredAuthorizedPhotoStudents.map((st) => (
-                <div key={st._id} className="slwm-photo-user-tile">
-                  <div className="slwm-photo-user-head">
-                    <UserAvatar
-                      src={st.profilePhoto}
-                      name={st.name}
-                      size={56}
-                      onClick={() => setPhotoPreviewUser(st)}
+            <>
+              <div className="slwm-flip-grid">
+                {paginatedAuthorizedStudents.map((st) => {
+                  const metrics = studentMetricsMap.get(String(st._id));
+                  return (
+                    <StudentFlipCard
+                      key={st._id}
+                      title={st.name}
+                      subtitle={st.enrollmentNumber || "No Enrollment No."}
+                      metaLine={st.department || "General"}
+                      avatarSrc={st.profilePhoto}
+                      avatarName={st.name}
+                      practicalText={metrics?.practicalText || "No reviewed labs"}
+                      mcqText={metrics?.mcqText || "No MCQ scores"}
+                      attendancePctText={metrics?.attendancePctText || "0%"}
+                      attendanceDetail={metrics?.attendanceDetail || "0/0 sessions"}
+                      onPreviewPhoto={() => setPhotoPreviewUser(st)}
+                      onViewDetails={() => openStudentDetail(st)}
                     />
-                    <div className="slwm-photo-user-meta">
-                      <strong>{st.name}</strong>
-                      <small>{st.enrollmentNumber || "No Enrollment No."}</small>
-                      <small>{st.department || "General"}</small>
-                    </div>
-                  </div>
-                  <div className="slwm-photo-actions">
-                    <button
-                      type="button"
-                      className="view-button"
-                      onClick={() => setPhotoPreviewUser(st)}
-                    >
-                      <Eye size={14} aria-hidden="true" />
-                      <span>Preview Photo</span>
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
+                  );
+                })}
+              </div>
+              <PaginationControls
+                page={safePhotoCardPage}
+                totalPages={totalPhotoCardPages}
+                totalItems={filteredAuthorizedPhotoStudents.length}
+                pageSize={CARD_PAGE_SIZE}
+                onPageChange={setPhotoCardPage}
+                itemLabel="student cards"
+              />
+            </>
           )}
-        </section>
+        </MotionCard>
 
         {/* MY PRACTICALS */}
-        <section id="practical-assignments" className="dashboard-card">
+        <MotionCard id="practical-assignments" className="dashboard-card">
           <div className="section-title-row">
             <h2>
               <BookOpen size={20} className="section-title-icon" aria-hidden="true" />
@@ -1884,10 +1962,10 @@ const FacultyDashboard = () => {
           {!practicals.length && (
             <p className="empty-state">No practicals created yet.</p>
           )}
-        </section>
+        </MotionCard>
 
         {/* STUDENT SUBMISSIONS */}
-        <section id="student-submissions" className="dashboard-card">
+        <MotionCard id="student-submissions" className="dashboard-card">
 
           <div className="section-title-row">
             <h2>
@@ -1948,7 +2026,7 @@ const FacultyDashboard = () => {
               </div>
             )}
 
-          {submissions.map((item) => (
+          {paginatedSubmissions.map((item) => (
             <div
               className="submission-item"
               key={item._id}
@@ -2223,7 +2301,16 @@ const FacultyDashboard = () => {
             </div>
           ))}
 
-        </section>
+          <PaginationControls
+            page={safeSubmissionPage}
+            totalPages={totalSubmissionPages}
+            totalItems={submissions.length}
+            pageSize={SUBMISSION_PAGE_SIZE}
+            onPageChange={setSubmissionPage}
+            itemLabel="submissions"
+          />
+
+        </MotionCard>
 
       </main>
 
@@ -2232,19 +2319,19 @@ const FacultyDashboard = () => {
         {previewImageUrl && (
           <motion.div
             className="image-preview-overlay"
-            data-lenis-prevent
+            style={{ perspective: 1100 }}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
+            transition={{ duration: 0.18 }}
             onClick={closeImagePreview}
           >
             <motion.div
               className="image-preview-modal"
-              initial={{ opacity: 0, scale: 0.96, y: 10 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.96, y: 10 }}
-              transition={{ duration: 0.22 }}
+              initial={{ opacity: 0, scale: 0.94, rotateX: 8, y: 12 }}
+              animate={{ opacity: 1, scale: 1, rotateX: 0, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, rotateX: 4, y: 8 }}
+              transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
               onClick={(e) => e.stopPropagation()}
             >
               <div className="image-preview-header">
@@ -2263,6 +2350,7 @@ const FacultyDashboard = () => {
               <img
                 src={previewImageUrl}
                 alt={previewImageName}
+                decoding="async"
                 className="image-preview-full"
               />
 

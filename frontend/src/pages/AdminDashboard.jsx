@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Activity,
   Award,
@@ -47,9 +47,15 @@ import MonthlyFeedbackAdminPanel from "../components/MonthlyFeedbackAdminPanel";
 import ProfilePhotoCard from "../components/ProfilePhotoCard";
 import UserAvatar from "../components/UserAvatar";
 import PhotoPreviewModal from "../components/PhotoPreviewModal";
-import { MotionModal } from "../components/MotionPrimitives";
+import PaginationControls from "../components/PaginationControls";
+import StudentFlipCard from "../components/StudentFlipCard";
+import { MotionCard, MotionModal, TiltStatCard } from "../components/MotionPrimitives";
+import { buildStudentMetricsMap } from "../utils/studentMetrics";
 import heroAdminImg from "../assets/backgrounds/hero-admin.webp";
 import { generateMcqCertificate } from "../utils/generateMcqCertificate";
+
+const TABLE_PAGE_SIZE = 10;
+const CARD_PAGE_SIZE = 6;
 
 const AdminDashboard = () => {
   const { user, logout } = useAuth();
@@ -62,6 +68,13 @@ const AdminDashboard = () => {
   const [subjects, setSubjects] = useState([]);
   const [practicals, setPracticals] = useState([]);
   const [submissions, setSubmissions] = useState([]);
+  const [attendanceRecords, setAttendanceRecords] = useState([]);
+
+  // PAGINATION STATES
+  const [studentPage, setStudentPage] = useState(1);
+  const [studentCardPage, setStudentCardPage] = useState(1);
+  const [photoPage, setPhotoPage] = useState(1);
+  const [submissionPage, setSubmissionPage] = useState(1);
 
   // FILTERS & DETAIL MODALS
   const [facultySearch, setFacultySearch] = useState("");
@@ -144,11 +157,13 @@ const AdminDashboard = () => {
         facultyRes,
         subjectRes,
         practicalRes,
+        attendanceRes,
       ] = await Promise.all([
         api.get("/users"),
         api.get("/users?role=faculty"),
         api.get("/subjects"),
         api.get("/practicals"),
+        api.get("/attendance").catch(() => ({ data: { records: [] } })),
       ]);
 
       const allUsers = usersRes.data.users || [];
@@ -164,6 +179,7 @@ const AdminDashboard = () => {
 
       setSubjects(subjectRes.data.subjects || []);
       setPracticals(allPracticals);
+      setAttendanceRecords(attendanceRes.data?.records || []);
 
       // LOAD SUBMISSIONS
       const submissionResults = await Promise.all(
@@ -1075,6 +1091,69 @@ const AdminDashboard = () => {
     return roleMatches && deptMatches && searchMatches;
   });
 
+  useEffect(() => {
+    setStudentPage(1);
+    setStudentCardPage(1);
+  }, [studentSearch, studentDeptFilter, students.length]);
+
+  useEffect(() => {
+    setPhotoPage(1);
+  }, [photoSearch, photoRoleFilter, photoDeptFilter, users.length]);
+
+  useEffect(() => {
+    setSubmissionPage(1);
+  }, [submissions.length]);
+
+  const studentMetricsMap = useMemo(
+    () =>
+      buildStudentMetricsMap({
+        submissions,
+        quizAttempts,
+        attendanceRecords,
+      }),
+    [submissions, quizAttempts, attendanceRecords]
+  );
+
+  const totalStudentPages = Math.max(
+    1,
+    Math.ceil(filteredStudents.length / TABLE_PAGE_SIZE)
+  );
+  const safeStudentPage = Math.min(studentPage, totalStudentPages);
+  const paginatedStudents = filteredStudents.slice(
+    (safeStudentPage - 1) * TABLE_PAGE_SIZE,
+    safeStudentPage * TABLE_PAGE_SIZE
+  );
+
+  const totalStudentCardPages = Math.max(
+    1,
+    Math.ceil(filteredStudents.length / CARD_PAGE_SIZE)
+  );
+  const safeStudentCardPage = Math.min(studentCardPage, totalStudentCardPages);
+  const paginatedStudentCards = filteredStudents.slice(
+    (safeStudentCardPage - 1) * CARD_PAGE_SIZE,
+    safeStudentCardPage * CARD_PAGE_SIZE
+  );
+
+  const totalPhotoPages = Math.max(
+    1,
+    Math.ceil(filteredPhotoUsers.length / CARD_PAGE_SIZE)
+  );
+  const safePhotoPage = Math.min(photoPage, totalPhotoPages);
+  const paginatedPhotoUsers = filteredPhotoUsers.slice(
+    (safePhotoPage - 1) * CARD_PAGE_SIZE,
+    safePhotoPage * CARD_PAGE_SIZE
+  );
+
+  const totalSubmissionPages = Math.max(
+    1,
+    Math.ceil(submissions.length / TABLE_PAGE_SIZE)
+  );
+  const safeSubmissionPage = Math.min(submissionPage, totalSubmissionPages);
+  const paginatedSubmissions = submissions.slice(
+    (safeSubmissionPage - 1) * TABLE_PAGE_SIZE,
+    safeSubmissionPage * TABLE_PAGE_SIZE
+  );
+
   return (
     <div className="dashboard-page">
 
@@ -1126,7 +1205,7 @@ const AdminDashboard = () => {
 
         {/* DASHBOARD STATISTICS */}
         <div className="dashboard-stats">
-          <div className="dashboard-card">
+          <TiltStatCard className="dashboard-card">
             <div className="stat-card-header">
               <p>Total Students</p>
               <span className="stat-icon-badge" aria-hidden="true">
@@ -1134,9 +1213,9 @@ const AdminDashboard = () => {
               </span>
             </div>
             <h3><AnimatedCounter value={students.length} /></h3>
-          </div>
+          </TiltStatCard>
 
-          <div className="dashboard-card">
+          <TiltStatCard className="dashboard-card">
             <div className="stat-card-header">
               <p>Total Faculty</p>
               <span className="stat-icon-badge is-teal" aria-hidden="true">
@@ -1144,9 +1223,9 @@ const AdminDashboard = () => {
               </span>
             </div>
             <h3><AnimatedCounter value={faculty.length} /></h3>
-          </div>
+          </TiltStatCard>
 
-          <div className="dashboard-card">
+          <TiltStatCard className="dashboard-card">
             <div className="stat-card-header">
               <p>Total Subjects</p>
               <span className="stat-icon-badge" aria-hidden="true">
@@ -1154,9 +1233,9 @@ const AdminDashboard = () => {
               </span>
             </div>
             <h3><AnimatedCounter value={subjects.length} /></h3>
-          </div>
+          </TiltStatCard>
 
-          <div className="dashboard-card">
+          <TiltStatCard className="dashboard-card">
             <div className="stat-card-header">
               <p>Total Practicals</p>
               <span className="stat-icon-badge is-teal" aria-hidden="true">
@@ -1164,9 +1243,9 @@ const AdminDashboard = () => {
               </span>
             </div>
             <h3><AnimatedCounter value={practicals.length} /></h3>
-          </div>
+          </TiltStatCard>
 
-          <div className="dashboard-card">
+          <TiltStatCard className="dashboard-card">
             <div className="stat-card-header">
               <p>Pending Submissions</p>
               <span className="stat-icon-badge is-amber" aria-hidden="true">
@@ -1174,9 +1253,9 @@ const AdminDashboard = () => {
               </span>
             </div>
             <h3><AnimatedCounter value={pendingSubmissionsCount} /></h3>
-          </div>
+          </TiltStatCard>
 
-          <div className="dashboard-card">
+          <TiltStatCard className="dashboard-card">
             <div className="stat-card-header">
               <p>Completed Submissions</p>
               <span className="stat-icon-badge is-green" aria-hidden="true">
@@ -1184,11 +1263,11 @@ const AdminDashboard = () => {
               </span>
             </div>
             <h3><AnimatedCounter value={completedSubmissionsCount} /></h3>
-          </div>
+          </TiltStatCard>
         </div>
 
         {/* QUICK ACTIONS & MANAGEMENT SHORTCUTS */}
-        <section className="dashboard-card" aria-label="Quick Actions and Management Shortcuts">
+        <MotionCard className="dashboard-card" aria-label="Quick Actions and Management Shortcuts">
           <div className="section-title-row">
             <h2>
               <Target size={20} className="section-title-icon" aria-hidden="true" />
@@ -1262,21 +1341,21 @@ const AdminDashboard = () => {
               <span>Monthly Feedback</span>
             </a>
           </div>
-        </section>
+        </MotionCard>
 
         {/* ADMIN PROFILE PHOTO */}
-        <section id="my-profile-photo" className="dashboard-card">
+        <MotionCard id="my-profile-photo" className="dashboard-card">
           <ProfilePhotoCard
             title="Admin Profile Photo"
             subtitle="Upload, preview, change, or delete your administrator profile photo displayed in the header and profile."
           />
-        </section>
+        </MotionCard>
 
         {/* THREE EDUCATIONAL CAMPUS VISUAL CARDS */}
         <DashboardVisualShowcase />
 
         {/* DEPARTMENT INFORMATION CARDS */}
-        <section id="department-overview" className="dashboard-card">
+        <MotionCard id="department-overview" className="dashboard-card">
           <div className="section-title-row">
             <div>
               <h2 style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -1316,10 +1395,10 @@ const AdminDashboard = () => {
               ))}
             </div>
           )}
-        </section>
+        </MotionCard>
 
         {/* LIVE SYSTEM ACTIVITY & RECENT USERS */}
-        <section className="highlights-grid" aria-label="Recent Platform Activity and Users">
+        <MotionCard className="highlights-grid" aria-label="Recent Platform Activity and Users">
           <div className="dashboard-card" style={{ marginBottom: 0 }}>
             <h3>Recent Platform Activities</h3>
             {recentActivities.length === 0 ? (
@@ -1374,12 +1453,12 @@ const AdminDashboard = () => {
               </div>
             )}
           </div>
-        </section>
+        </MotionCard>
 
         {/* ==========================================
             ADVANCED ANALYTICS DASHBOARD
         ========================================== */}
-        <section id="analytics-overview" className="dashboard-card" style={{ marginTop: 20 }}>
+        <MotionCard id="analytics-overview" className="dashboard-card" style={{ marginTop: 20 }}>
           <div className="section-title-row" style={{ gap: 12, flexWrap: "wrap" }}>
             <div>
               <h2 style={{ display: "flex", alignItems: "center", gap: 9 }}>
@@ -1618,13 +1697,13 @@ const AdminDashboard = () => {
           <p style={{ marginTop: 14, fontSize: 12, color: "var(--text-secondary, #64748b)" }}>
             Analytics are calculated from the users, practicals, submissions and MCQ history already loaded for this Admin account. Pass rate uses the 50% threshold used by the Student test result screen. No sample data is added.
           </p>
-        </section>
+        </MotionCard>
 
 
         {/* ==========================================
     ADMIN: ALL MCQ TEST HISTORY
 ========================================== */}
-        <section id="mcq-results" className="dashboard-card">
+        <MotionCard id="mcq-results" className="dashboard-card">
 
           <div className="section-title-row">
             <h2>All MCQ Test History</h2>
@@ -1839,12 +1918,12 @@ const AdminDashboard = () => {
             </div>
           )}
 
-        </section>
+        </MotionCard>
 
 
 
         {/* REFRESH DASHBOARD */}
-        <section className="dashboard-card">
+        <MotionCard className="dashboard-card">
 
           <button
             type="button"
@@ -1855,7 +1934,7 @@ const AdminDashboard = () => {
             <span>{loading ? "Refreshing..." : "Refresh Dashboard"}</span>
           </button>
 
-        </section>
+        </MotionCard>
 
         {/* CREATE USERS (STUDENT & FACULTY) */}
         <div id="create-users-section" className="dashboard-grid">
@@ -1870,7 +1949,7 @@ const AdminDashboard = () => {
           />
 
           {/* CREATE FACULTY */}
-          <section className="dashboard-card">
+          <MotionCard className="dashboard-card">
 
             <h2 style={{ display: "flex", alignItems: "center", gap: 8 }}>
               <UserPlus size={20} aria-hidden="true" />
@@ -1953,12 +2032,12 @@ const AdminDashboard = () => {
 
             </form>
 
-          </section>
+          </MotionCard>
 
         </div>
 
         {/* CREATE SUBJECT */}
-        <section id="create-subject-section" className="dashboard-card">
+        <MotionCard id="create-subject-section" className="dashboard-card">
 
           <h2 style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <BookOpen size={20} aria-hidden="true" />
@@ -2066,10 +2145,10 @@ const AdminDashboard = () => {
 
             </form>
 
-          </section>
+          </MotionCard>
 
         {/* FACULTY MANAGEMENT */}
-        <section id="faculty-management" className="dashboard-card">
+        <MotionCard id="faculty-management" className="dashboard-card">
 
           <div className="section-title-row">
             <h2>Faculty Management ({filteredFaculty.length})</h2>
@@ -2203,10 +2282,10 @@ const AdminDashboard = () => {
             <p className="empty-state">No matching faculty records found.</p>
           )}
 
-        </section>
+        </MotionCard>
 
         {/* STUDENT MANAGEMENT */}
-        <section id="student-management" className="dashboard-card">
+        <MotionCard id="student-management" className="dashboard-card">
 
           <div className="section-title-row">
             <h2>Student Management ({filteredStudents.length})</h2>
@@ -2256,7 +2335,7 @@ const AdminDashboard = () => {
 
               <tbody>
 
-                {filteredStudents.map((item) => (
+                {paginatedStudents.map((item) => (
                   <tr
                     key={item._id}
                     className="clickable-row"
@@ -2340,10 +2419,61 @@ const AdminDashboard = () => {
             <p className="empty-state">No matching students found.</p>
           )}
 
-        </section>
+          <PaginationControls
+            page={safeStudentPage}
+            totalPages={totalStudentPages}
+            totalItems={filteredStudents.length}
+            pageSize={TABLE_PAGE_SIZE}
+            onPageChange={setStudentPage}
+            itemLabel="students"
+          />
+
+          {filteredStudents.length > 0 && (
+            <div style={{ marginTop: 22, paddingTop: 18, borderTop: "1px solid var(--color-border)" }}>
+              <div className="section-title-row" style={{ marginBottom: 8 }}>
+                <h3 style={{ margin: 0 }}>
+                  Student Marks &amp; Attendance Cards ({filteredStudents.length})
+                </h3>
+                <small style={{ color: "var(--color-muted)" }}>
+                  Click or tap any student card to flip 3D and view marks &amp; attendance.
+                </small>
+              </div>
+              <div className="slwm-flip-grid">
+                {paginatedStudentCards.map((item) => {
+                  const metrics = studentMetricsMap.get(String(item._id));
+                  return (
+                    <StudentFlipCard
+                      key={`flip-${item._id}`}
+                      title={item.name}
+                      subtitle={item.email}
+                      metaLine={[item.enrollmentNumber || "No Enrollment", item.department || "General"].join(" · ")}
+                      avatarSrc={item.profilePhoto}
+                      avatarName={item.name}
+                      practicalText={metrics?.practicalText || "No reviewed labs"}
+                      mcqText={metrics?.mcqText || "No MCQ scores"}
+                      attendancePctText={metrics?.attendancePctText || "0%"}
+                      attendanceDetail={metrics?.attendanceDetail || "0/0 sessions"}
+                      onViewDetails={() => setSelectedUserDetail({ ...item, userType: "student" })}
+                      onPreviewPhoto={() => setPhotoPreviewUser(item)}
+                    />
+                  );
+                })}
+              </div>
+              <PaginationControls
+                page={safeStudentCardPage}
+                totalPages={totalStudentCardPages}
+                totalItems={filteredStudents.length}
+                pageSize={CARD_PAGE_SIZE}
+                onPageChange={setStudentCardPage}
+                itemLabel="student cards"
+              />
+            </div>
+          )}
+
+        </MotionCard>
 
         {/* ADMIN PROFILE PHOTO MANAGEMENT (STUDENTS & FACULTY) */}
-        <section id="photo-management" className="dashboard-card">
+        <MotionCard id="photo-management" className="dashboard-card">
           <div className="section-title-row">
             <div>
               <h2 style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -2397,43 +2527,53 @@ const AdminDashboard = () => {
               No student or faculty profiles match your current filters.
             </p>
           ) : (
-            <div className="slwm-photo-gallery-grid">
-              {filteredPhotoUsers.map((item) => {
-                const roleLabel = String(item.role || "user").toUpperCase();
-                const detailLine = [
-                  item.enrollmentNumber,
-                  item.department || "General",
-                ]
-                  .filter(Boolean)
-                  .join(" · ");
+            <>
+              <div className="slwm-photo-gallery-grid">
+                {paginatedPhotoUsers.map((item) => {
+                  const roleLabel = String(item.role || "user").toUpperCase();
+                  const detailLine = [
+                    item.enrollmentNumber,
+                    item.department || "General",
+                  ]
+                    .filter(Boolean)
+                    .join(" · ");
 
-                return (
-                  <ProfilePhotoCard
-                    key={`${item._id}-${item.profilePhoto || "none"}`}
-                    targetUser={item}
-                    targetUserId={item._id}
-                    compact
-                    title={item.name}
-                    roleLabel={roleLabel}
-                    subtitle={item.email}
-                    metaLine={detailLine}
-                    onPhotoUpdated={async (updated) => {
-                      await loadData();
-                      setSelectedUserDetail((prev) =>
-                        prev && String(prev._id) === String(item._id)
-                          ? {
-                              ...prev,
-                              profilePhoto: updated?.profilePhoto || "",
-                            }
-                          : prev
-                      );
-                    }}
-                  />
-                );
-              })}
-            </div>
+                  return (
+                    <ProfilePhotoCard
+                      key={`${item._id}-${item.profilePhoto || "none"}`}
+                      targetUser={item}
+                      targetUserId={item._id}
+                      compact
+                      title={item.name}
+                      roleLabel={roleLabel}
+                      subtitle={item.email}
+                      metaLine={detailLine}
+                      onPhotoUpdated={async (updated) => {
+                        await loadData();
+                        setSelectedUserDetail((prev) =>
+                          prev && String(prev._id) === String(item._id)
+                            ? {
+                                ...prev,
+                                profilePhoto: updated?.profilePhoto || "",
+                              }
+                            : prev
+                        );
+                      }}
+                    />
+                  );
+                })}
+              </div>
+              <PaginationControls
+                page={safePhotoPage}
+                totalPages={totalPhotoPages}
+                totalItems={filteredPhotoUsers.length}
+                pageSize={CARD_PAGE_SIZE}
+                onPageChange={setPhotoPage}
+                itemLabel="profiles"
+              />
+            </>
           )}
-        </section>
+        </MotionCard>
 
         {/* SYLLABUS BUILDER & READING ANALYTICS */}
         <SyllabusManagerPanel
@@ -2450,7 +2590,7 @@ const AdminDashboard = () => {
         />
 
         {/* SUBJECT MANAGEMENT */}
-        <section id="subject-management" className="dashboard-card">
+        <MotionCard id="subject-management" className="dashboard-card">
 
           <h2>Subject Management</h2>
 
@@ -2517,10 +2657,10 @@ const AdminDashboard = () => {
             <p>No subjects available.</p>
           )}
 
-        </section>
+        </MotionCard>
 
         {/* PRACTICAL ASSIGNMENTS */}
-        <section id="practical-assignments" className="dashboard-card">
+        <MotionCard id="practical-assignments" className="dashboard-card">
 
           <h2>Practical Assignments</h2>
 
@@ -2564,12 +2704,12 @@ const AdminDashboard = () => {
             <p>No practical assignments found.</p>
           )}
 
-        </section>
+        </MotionCard>
 
         {/* STUDENT SUBMISSION OVERVIEW */}
-        <section id="submission-overview" className="dashboard-card">
+        <MotionCard id="submission-overview" className="dashboard-card">
 
-          <h2>Student Submission Overview</h2>
+          <h2>Student Submission Overview ({submissions.length})</h2>
 
           <div className="table-scroll">
 
@@ -2588,7 +2728,7 @@ const AdminDashboard = () => {
 
               <tbody>
 
-                {submissions.map((item) => (
+                {paginatedSubmissions.map((item) => (
                   <tr key={item._id}>
 
                     <td>
@@ -2624,7 +2764,16 @@ const AdminDashboard = () => {
             <p>No submissions available.</p>
           )}
 
-        </section>
+          <PaginationControls
+            page={safeSubmissionPage}
+            totalPages={totalSubmissionPages}
+            totalItems={submissions.length}
+            pageSize={TABLE_PAGE_SIZE}
+            onPageChange={setSubmissionPage}
+            itemLabel="submissions"
+          />
+
+        </MotionCard>
 
       </main>
 

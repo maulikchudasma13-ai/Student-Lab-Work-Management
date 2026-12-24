@@ -26,6 +26,9 @@ const HeroBanner = ({
           src={image}
           alt=""
           aria-hidden="true"
+          width="1280"
+          height="720"
+          decoding="async"
           className="slwm-hero-bg"
           onError={() => setImgFailed(true)}
         />

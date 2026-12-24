@@ -322,7 +322,7 @@ const ProfilePhotoCard = ({
         <div className="slwm-upload-progress-wrap" aria-label="Upload progress">
           <div
             className="slwm-upload-progress-bar"
-            style={{ width: `${progress}%` }}
+            style={{ transform: `scaleX(${Math.max(0, Math.min(100, progress)) / 100})` }}
           />
         </div>
       )}

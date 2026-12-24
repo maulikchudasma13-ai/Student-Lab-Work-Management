@@ -470,7 +470,7 @@ const FacultyFeedbackResultsPanel = () => {
                           <div className="slwm-fb-rating-bar-track">
                             <div
                               className="slwm-fb-rating-bar-fill"
-                              style={{ width: `${pct}%` }}
+                              style={{ transform: `scaleX(${Math.max(0, Math.min(100, pct)) / 100})` }}
                             />
                           </div>
                         )}

@@ -37,6 +37,10 @@ const UserAvatar = ({
         <img
           src={resolvedSrc}
           alt={`${cleanName} profile photo`}
+          loading="lazy"
+          decoding="async"
+          width={size}
+          height={size}
           className="slwm-avatar-img"
           onError={() => setImgFailed(true)}
         />

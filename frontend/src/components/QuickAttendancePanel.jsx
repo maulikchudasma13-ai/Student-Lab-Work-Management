@@ -14,6 +14,10 @@ import {
 } from "lucide-react";
 import api from "../api/axios";
 import { useToast } from "../context/ToastContext";
+import { MotionCard } from "./MotionPrimitives";
+import PaginationControls from "./PaginationControls";
+
+const ATTENDANCE_PAGE_SIZE = 12;
 
 const getTodayKey = () => {
   const now = new Date();
@@ -35,6 +39,7 @@ const QuickAttendancePanel = ({
   const [selectedPracticalId, setSelectedPracticalId] = useState("");
   const [attendanceDate, setAttendanceDate] = useState(getTodayKey);
   const [searchTerm, setSearchTerm] = useState("");
+  const [studentPage, setStudentPage] = useState(1);
 
   // Map studentId -> { status, remarks }
   const [draftMap, setDraftMap] = useState({});
@@ -145,6 +150,20 @@ const QuickAttendancePanel = ({
       );
     });
   }, [students, searchTerm]);
+
+  useEffect(() => {
+    setStudentPage(1);
+  }, [searchTerm, students.length]);
+
+  const totalStudentPages = Math.max(
+    1,
+    Math.ceil(filteredStudents.length / ATTENDANCE_PAGE_SIZE)
+  );
+  const safeStudentPage = Math.min(studentPage, totalStudentPages);
+  const paginatedStudents = useMemo(() => {
+    const start = (safeStudentPage - 1) * ATTENDANCE_PAGE_SIZE;
+    return filteredStudents.slice(start, start + ATTENDANCE_PAGE_SIZE);
+  }, [filteredStudents, safeStudentPage]);
 
   const setStudentStatus = (studentId, status) => {
     setDraftMap((prev) => ({
@@ -268,7 +287,7 @@ const QuickAttendancePanel = ({
   };
 
   return (
-    <section id="quick-attendance" className="dashboard-card">
+    <MotionCard id="quick-attendance" className="dashboard-card">
       <div className="section-title-row">
         <div>
           <h2 style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -460,7 +479,7 @@ const QuickAttendancePanel = ({
                 </tr>
               </thead>
               <tbody>
-                {filteredStudents.map((st) => {
+                {paginatedStudents.map((st) => {
                   const rowState = draftMap[st._id] || {
                     status: "present",
                     remarks: "",
@@ -534,6 +553,15 @@ const QuickAttendancePanel = ({
               </tbody>
             </table>
           </div>
+
+          <PaginationControls
+            page={safeStudentPage}
+            totalPages={totalStudentPages}
+            totalItems={filteredStudents.length}
+            pageSize={ATTENDANCE_PAGE_SIZE}
+            onPageChange={setStudentPage}
+            itemLabel="students"
+          />
 
           <div
             className="section-title-row"
@@ -623,7 +651,7 @@ const QuickAttendancePanel = ({
           </div>
         )}
       </div>
-    </section>
+    </MotionCard>
   );
 };
 

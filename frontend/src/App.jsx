@@ -59,12 +59,13 @@ const focusSectionById = (sectionId) => {
   const tryScroll = () => {
     const target = document.getElementById(cleanId);
     if (target) {
-      if (window.__slwmLenis) {
-        const offset = window.innerWidth < 960 ? -120 : -88;
-        window.__slwmLenis.scrollTo(target, { offset, duration: 0.8 });
-      } else {
-        target.scrollIntoView({ behavior: "smooth", block: "start" });
-      }
+      const reduceMotion = Boolean(
+        window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches
+      );
+      target.scrollIntoView({
+        behavior: reduceMotion ? "auto" : "smooth",
+        block: "start",
+      });
       target.classList.remove("notification-target-highlight");
       void target.offsetWidth;
       target.classList.add("notification-target-highlight");

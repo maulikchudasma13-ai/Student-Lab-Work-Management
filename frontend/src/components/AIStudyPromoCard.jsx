@@ -13,10 +13,10 @@ const AIStudyPromoCard = ({ role = "student" }) => {
     <motion.section
       className="ai-promo-banner"
       aria-label="AI Study Assistant"
-      initial={{ opacity: 0, y: 12 }}
+      initial={{ opacity: 0, y: 14 }}
       whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, amount: "some" }}
-      transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+      viewport={{ once: true, amount: 0.08 }}
+      transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
     >
       {!imgFailed && (
         <img
@@ -24,6 +24,9 @@ const AIStudyPromoCard = ({ role = "student" }) => {
           alt=""
           aria-hidden="true"
           loading="lazy"
+          decoding="async"
+          width="1280"
+          height="480"
           className="ai-promo-bg"
           onError={() => setImgFailed(true)}
         />

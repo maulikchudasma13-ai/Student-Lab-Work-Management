@@ -778,13 +778,11 @@ const StudentQuizzes = () => {
               <div
                 className="quiz-progress-bar"
                 style={{
-                  width: `${
+                  transform: `scaleX(${
                     activeQuiz.questions.length
-                      ? (Object.keys(answers).length /
-                          activeQuiz.questions.length) *
-                        100
+                      ? Math.min(1, Object.keys(answers).length / activeQuiz.questions.length)
                       : 0
-                  }%`,
+                  })`,
                 }}
               />
             </div>

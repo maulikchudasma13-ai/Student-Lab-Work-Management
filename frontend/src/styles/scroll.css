@@ -1,33 +1,44 @@
 /* =========================================================
-   SMOOTH SCROLL, LEFT/RIGHT SCROLL REVEAL & FLOATING BUTTON
+   COMPOSITOR-ONLY SCROLL REVEALS, 3D TILT, 3D FLIP STUDENT CARDS
+   & PAGINATION CONTROLS (GPU transform + opacity only)
    ========================================================= */
 
-html.lenis,
-html.lenis body {
-  height: auto;
-}
-
-.lenis.lenis-smooth {
-  scroll-behavior: auto !important;
-}
-
-.lenis.lenis-smooth [data-lenis-prevent] {
-  overscroll-behavior: contain;
-}
-
-.lenis.lenis-stopped {
-  overflow: clip;
-}
-
-.lenis.lenis-scrolling iframe {
-  pointer-events: none;
+html {
+  scroll-behavior: smooth;
 }
 
 .dashboard-content {
   overflow-x: clip;
 }
 
-/* Scroll Progress Indicator */
+/* Off-screen rendering optimization for heavy dashboard sections */
+.dashboard-content section.dashboard-card,
+.dashboard-content .visual-showcase-card,
+.slwm-modules-builder-list > .slwm-module-builder-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 420px;
+}
+
+/* Lightweight IntersectionObserver sentinels */
+.slwm-nav-scroll-sentinel {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 10px;
+  pointer-events: none;
+}
+
+.slwm-scroll-top-sentinel {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 320px;
+  pointer-events: none;
+}
+
+/* Scroll Progress Indicator (transform scaleX only) */
 .scroll-progress-track {
   position: absolute;
   left: 0;
@@ -42,53 +53,56 @@ html.lenis body {
 .scroll-progress-bar {
   width: 100%;
   height: 100%;
+  transform: scaleX(0);
   transform-origin: left center;
-  background: linear-gradient(90deg, var(--color-primary) 0%, var(--color-secondary) 55%, var(--color-accent) 100%);
+  background: linear-gradient(
+    90deg,
+    var(--color-primary) 0%,
+    var(--color-secondary) 55%,
+    var(--color-accent) 100%
+  );
 }
 
 [data-theme="dark"] .scroll-progress-track {
   background: rgba(99, 102, 241, 0.14);
 }
 
-/* Smooth Vertical GPU Scroll Reveal (Zero horizontal shift on interaction) */
-.slwm-reveal-pending {
+/* Single Fade + Slide-Up Reveal (never repeats, compositor-only) */
+.slwm-section-reveal {
   opacity: 0;
-  transform: translate3d(0, 14px, 0);
-  will-change: opacity, transform;
+  transform: translate3d(0, 16px, 0);
 }
 
-.slwm-reveal-pending.slwm-reveal-left,
-.slwm-reveal-pending.slwm-reveal-right {
-  transform: translate3d(0, 14px, 0);
+.slwm-section-reveal.is-animating {
+  will-change: transform, opacity;
 }
 
-.slwm-reveal-visible {
+.slwm-section-reveal.is-visible {
   opacity: 1;
   transform: translate3d(0, 0, 0);
-  transition: opacity 0.42s cubic-bezier(0.22, 1, 0.36, 1) var(--slwm-reveal-delay, 0ms),
-    transform 0.46s cubic-bezier(0.22, 1, 0.36, 1) var(--slwm-reveal-delay, 0ms),
-    border-color 0.22s ease,
-    box-shadow 0.22s ease;
+  transition:
+    opacity 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-@media (max-width: 640px) {
-  .slwm-reveal-pending.slwm-reveal-left,
-  .slwm-reveal-pending.slwm-reveal-right {
-    transform: translate3d(0, 10px, 0);
-  }
+/* Stat Cards: Desktop 3D Hover Tilt Target */
+.slwm-stat-tilt {
+  transform-style: preserve-3d;
 }
 
-@media (hover: hover) {
-  .stat-card,
-  .slwm-photo-card.is-compact {
-    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
-      box-shadow 0.22s ease,
-      border-color 0.22s ease;
-  }
+/* Tactile Press Feedback (160ms, transform + opacity only) */
+button:not(:disabled):not(.auth-submit-btn),
+.hero-primary-btn,
+.hero-ghost-btn,
+.shortcut-pill-btn {
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.16s ease;
+}
 
-  .stat-card:hover {
-    transform: translate3d(0, -3px, 0);
-  }
+button:not(:disabled):not(.auth-submit-btn):not(.department-card):not(.slwm-module-nav-item):not(.student-quiz-option):not(.modal-close):active,
+.hero-primary-btn:active,
+.hero-ghost-btn:active,
+.shortcut-pill-btn:active {
+  transform: scale(0.97) translate3d(0, 0, 0);
 }
 
 /* Floating Scroll-to-Top Action */
@@ -105,18 +119,239 @@ html.lenis body {
   min-height: 44px;
   padding: 0;
   margin: 0;
-  border: 1px solid rgba(255, 255, 255, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.24);
   border-radius: 9999px;
   background: linear-gradient(135deg, var(--color-primary) 0%, var(--color-secondary) 100%);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
   color: #ffffff;
-  box-shadow: 0 10px 26px rgba(79, 70, 229, 0.34);
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.22);
   cursor: pointer;
 }
 
-.scroll-to-top-btn:hover {
-  box-shadow: 0 14px 30px rgba(79, 70, 229, 0.44);
+/* =========================================================
+   3D FLIP STUDENT CARDS (MARKS & ATTENDANCE BACK FACE)
+   ========================================================= */
+.slwm-flip-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+  gap: 14px;
+  margin-top: 14px;
+  align-items: stretch;
+}
+
+.slwm-flip-card-shell {
+  perspective: 1000px;
+  min-height: 196px;
+}
+
+.slwm-flip-card-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 196px;
+  transform-style: preserve-3d;
+  transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.slwm-flip-card-shell.is-animating .slwm-flip-card-inner {
+  will-change: transform;
+}
+
+.slwm-flip-card-shell.is-flipped .slwm-flip-card-inner {
+  transform: rotateY(180deg);
+}
+
+.slwm-flip-face {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 15px;
+  border-radius: 14px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-subtle);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+[data-theme="dark"] .slwm-flip-face {
+  background: var(--color-surface-alt);
+}
+
+.slwm-flip-face:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.slwm-flip-back {
+  transform: rotateY(180deg);
+  background: var(--color-surface);
+  border-color: rgba(79, 70, 229, 0.32);
+}
+
+.slwm-flip-front-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.slwm-flip-meta {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.slwm-flip-title-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.slwm-flip-title-line strong {
+  font-size: 14.5px;
+  color: var(--color-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.slwm-flip-meta small {
+  font-size: 12px;
+  color: var(--color-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.slwm-flip-front-footer,
+.slwm-flip-back-head,
+.slwm-flip-back-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.slwm-flip-pill,
+.slwm-flip-back-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--color-primary);
+}
+
+[data-theme="dark"] .slwm-flip-pill,
+[data-theme="dark"] .slwm-flip-back-hint {
+  color: #a5b4fc;
+}
+
+.slwm-flip-back-head strong {
+  font-size: 13.5px;
+  color: var(--color-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  flex: 1;
+}
+
+.slwm-flip-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.slwm-flip-metric-box {
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.slwm-flip-metric-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--color-muted);
+}
+
+.slwm-flip-metric-box strong {
+  font-size: 13px;
+  color: var(--color-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.slwm-flip-metric-box small {
+  font-size: 11px;
+  color: var(--color-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.slwm-flip-mini-btn {
+  min-height: 30px !important;
+  padding: 4px 10px !important;
+  font-size: 12px !important;
+}
+
+/* =========================================================
+   PAGINATION BAR FOR TABLES & STUDENT CARDS
+   ========================================================= */
+.slwm-pagination-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border);
+}
+
+.slwm-pagination-meta {
+  font-size: 12.5px;
+  color: var(--color-muted);
+}
+
+.slwm-pagination-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.slwm-pagination-btn {
+  min-height: 34px !important;
+  padding: 5px 11px !important;
+  font-size: 12.5px !important;
+}
+
+.slwm-pagination-status {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
 }
 
 @media (max-width: 640px) {
@@ -127,6 +362,15 @@ html.lenis body {
     height: 40px;
     min-height: 40px;
   }
+
+  .slwm-flip-metrics-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .slwm-flip-card-shell,
+  .slwm-flip-card-inner {
+    min-height: 224px;
+  }
 }
 
 .motion-counter {
@@ -134,18 +378,45 @@ html.lenis body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .slwm-reveal-pending,
-  .slwm-reveal-pending.slwm-reveal-left,
-  .slwm-reveal-pending.slwm-reveal-right,
-  .slwm-reveal-visible {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .slwm-section-reveal,
+  .slwm-section-reveal.is-visible {
     opacity: 1 !important;
     transform: none !important;
     transition: none !important;
   }
 
+  .slwm-flip-card-inner {
+    transition: opacity 0.15s ease !important;
+    transform: none !important;
+  }
+
+  .slwm-flip-card-shell.is-flipped .slwm-flip-card-inner {
+    transform: none !important;
+  }
+
+  .slwm-flip-back {
+    transform: none !important;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .slwm-flip-card-shell.is-flipped .slwm-flip-front {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .slwm-flip-card-shell.is-flipped .slwm-flip-back {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
   .scroll-progress-bar,
   .scroll-to-top-btn,
-  .stat-card {
+  .slwm-stat-tilt {
     transition: none !important;
   }
 }

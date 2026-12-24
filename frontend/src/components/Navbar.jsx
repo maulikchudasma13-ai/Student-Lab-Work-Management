@@ -13,12 +13,12 @@ import {
   User as UserIcon,
   X,
 } from "lucide-react";
-import { AnimatePresence, motion, useScroll, useSpring } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import ThemeToggle from "./ThemeToggle";
 import NotificationBell from "./NotificationBell";
 import ProfileSettingsModal from "./ProfileSettingsModal";
 import UserAvatar from "./UserAvatar";
-import siteLogo from "../assets/site-logo.png";
+import siteLogo from "../assets/site-logo.webp";
 
 const NAVIGATION = {
   admin: [
@@ -56,17 +56,13 @@ const Navbar = ({
   const [scrolled, setScrolled] = useState(false);
 
   const profileMenuRef = useRef(null);
+  const navSentinelRef = useRef(null);
+  const progressBarRef = useRef(null);
+  const prefersReducedMotion = useReducedMotion();
   const location = useLocation();
   const navigate = useNavigate();
   const normalizedRole = String(role || user?.role || "student").toLowerCase();
   const items = NAVIGATION[normalizedRole] || NAVIGATION.student;
-
-  const { scrollYProgress } = useScroll();
-  const scaleX = useSpring(scrollYProgress, {
-    stiffness: 220,
-    damping: 30,
-    restDelta: 0.001,
-  });
 
   useEffect(() => {
     setMenuOpen(false);
@@ -74,14 +70,52 @@ const Navbar = ({
   }, [location.pathname, location.hash]);
 
   useEffect(() => {
-    const updateScrollState = () => {
-      const scrollTop = window.scrollY || document.documentElement.scrollTop || 0;
-      setScrolled(scrollTop > 10);
-    };
-    updateScrollState();
-    window.addEventListener("scroll", updateScrollState, { passive: true });
-    return () => window.removeEventListener("scroll", updateScrollState);
+    const sentinel = navSentinelRef.current;
+    if (!sentinel || typeof IntersectionObserver === "undefined") {
+      return undefined;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (!entry) return;
+        setScrolled(!entry.isIntersecting && entry.boundingClientRect.bottom < 0);
+      },
+      { threshold: 0 }
+    );
+
+    observer.observe(sentinel);
+    return () => observer.disconnect();
   }, [location.pathname]);
+
+  useEffect(() => {
+    const bar = progressBarRef.current;
+    if (!bar || prefersReducedMotion) return undefined;
+
+    let rafId = 0;
+    const syncProgress = () => {
+      rafId = 0;
+      const docEl = document.documentElement;
+      const maxScroll = Math.max(0, docEl.scrollHeight - window.innerHeight);
+      const ratio = maxScroll > 0 ? Math.min(1, Math.max(0, window.scrollY / maxScroll)) : 0;
+      bar.style.transform = `scaleX(${ratio})`;
+    };
+
+    const scheduleSync = () => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(syncProgress);
+    };
+
+    syncProgress();
+    window.addEventListener("scroll", scheduleSync, { passive: true });
+    window.addEventListener("resize", scheduleSync, { passive: true });
+
+    return () => {
+      window.removeEventListener("scroll", scheduleSync);
+      window.removeEventListener("resize", scheduleSync);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, [location.pathname, prefersReducedMotion]);
 
   useEffect(() => {
     const closeOutside = (e) => {
@@ -110,12 +144,13 @@ const Navbar = ({
     const targetId = href.replace(/^#/, "");
     const targetEl = document.getElementById(targetId);
 
-    if (window.__slwmLenis && targetEl) {
+    if (targetEl) {
       event.preventDefault();
       window.history.replaceState(null, "", href);
-      const navCollapseWidth = normalizedRole === "student" ? 1250 : 1024;
-      const offset = window.innerWidth <= navCollapseWidth ? -120 : -88;
-      window.__slwmLenis.scrollTo(targetEl, { offset, duration: 0.8 });
+      targetEl.scrollIntoView({
+        behavior: prefersReducedMotion ? "auto" : "smooth",
+        block: "start",
+      });
     }
   };
 
@@ -123,18 +158,30 @@ const Navbar = ({
 
   return (
     <>
+      <span
+        ref={navSentinelRef}
+        className="slwm-nav-scroll-sentinel"
+        aria-hidden="true"
+      />
       <motion.header
         className={`dashboard-header role-${normalizedRole}${menuOpen ? " menu-open" : ""}${
           scrolled ? " navbar-scrolled" : ""
         }`}
         data-role={normalizedRole}
-        initial={{ opacity: 0, y: -10 }}
+        initial={prefersReducedMotion ? false : { opacity: 0, y: -8 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+        transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
       >
         <div className="dashboard-brand">
           <span className="dashboard-brand-mark" aria-hidden="true">
-            <img src={siteLogo} alt="" className="brand-logo-img" />
+            <img
+              src={siteLogo}
+              alt=""
+              width="34"
+              height="34"
+              decoding="async"
+              className="brand-logo-img"
+            />
           </span>
           <div className="dashboard-brand-copy">
             <h2>{title}</h2>
@@ -391,7 +438,7 @@ const Navbar = ({
         </AnimatePresence>
 
         <div className="scroll-progress-track" aria-hidden="true">
-          <motion.div className="scroll-progress-bar" style={{ scaleX }} />
+          <div ref={progressBarRef} className="scroll-progress-bar" />
         </div>
       </motion.header>
 

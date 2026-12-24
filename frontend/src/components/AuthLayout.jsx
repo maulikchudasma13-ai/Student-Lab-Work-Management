@@ -1,5 +1,5 @@
 import { motion } from "motion/react";
-import siteLogo from "../assets/site-logo.png";
+import siteLogo from "../assets/site-logo.webp";
 import ThemeToggle from "./ThemeToggle";
 
 const AuthLayout = ({
@@ -20,7 +20,14 @@ const AuthLayout = ({
           <div className="auth-top-bar">
             <div className="auth-brand-header">
               <span className="auth-logo-mark" aria-hidden="true">
-                <img src={siteLogo} alt="" className="brand-logo-img" />
+                <img
+                  src={siteLogo}
+                  alt=""
+                  width="28"
+                  height="28"
+                  decoding="async"
+                  className="brand-logo-img"
+                />
               </span>
               <span className="auth-logo-wordmark">
                 Student Lab <strong>Management System</strong>

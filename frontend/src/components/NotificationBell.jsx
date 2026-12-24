@@ -276,26 +276,41 @@ const NotificationBell = () => {
   }, [open, user, loadNotifications]);
 
   useEffect(() => {
+    if (!open) {
+      setMobileTop(null);
+      return undefined;
+    }
+
+    let rafId = 0;
     const updatePosition = () => {
-      if (!open || !rootRef.current) return;
+      rafId = 0;
+      if (!rootRef.current) return;
       if (window.innerWidth < 768) {
         const rect = rootRef.current.getBoundingClientRect();
         const clampedTop = Math.min(
           Math.max(Math.round(rect.bottom + 8), 58),
           Math.max(window.innerHeight - 260, 72)
         );
-        setMobileTop(clampedTop);
+        setMobileTop((prev) =>
+          prev === null || Math.abs(clampedTop - prev) >= 2 ? clampedTop : prev
+        );
       } else {
-        setMobileTop(null);
+        setMobileTop((prev) => (prev === null ? prev : null));
       }
     };
 
+    const scheduleUpdate = () => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(updatePosition);
+    };
+
     updatePosition();
-    window.addEventListener("resize", updatePosition);
-    window.addEventListener("scroll", updatePosition, true);
+    window.addEventListener("resize", scheduleUpdate, { passive: true });
+    window.addEventListener("scroll", scheduleUpdate, { passive: true });
     return () => {
-      window.removeEventListener("resize", updatePosition);
-      window.removeEventListener("scroll", updatePosition, true);
+      window.removeEventListener("resize", scheduleUpdate);
+      window.removeEventListener("scroll", scheduleUpdate);
+      if (rafId) window.cancelAnimationFrame(rafId);
     };
   }, [open]);
 

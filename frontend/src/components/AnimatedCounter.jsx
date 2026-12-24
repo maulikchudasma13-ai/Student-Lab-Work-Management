@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { animate, useReducedMotion } from "motion/react";
 
 const formatCounterValue = (num, decimals, prefix, suffix) => {
@@ -13,7 +13,7 @@ export default function AnimatedCounter({
   decimals = 0,
   prefix = "",
   suffix = "",
-  duration = 0.75,
+  duration = 0.42,
   className = "",
   style,
 }) {
@@ -21,41 +21,61 @@ export default function AnimatedCounter({
   const safeTarget = Number.isFinite(numericTarget) ? numericTarget : 0;
   const prefersReduced = useReducedMotion();
 
-  const prevValueRef = useRef(0);
-  const [displayValue, setDisplayValue] = useState(
-    prefersReduced ? safeTarget : 0
-  );
+  const spanRef = useRef(null);
+  const prevValueRef = useRef(safeTarget);
+  const hasMountedRef = useRef(false);
 
   useEffect(() => {
+    const node = spanRef.current;
+    if (!node) return undefined;
+
     if (prefersReduced) {
       prevValueRef.current = safeTarget;
-      setDisplayValue(safeTarget);
+      node.textContent = formatCounterValue(safeTarget, decimals, prefix, suffix);
       return undefined;
     }
 
-    const startVal = prevValueRef.current;
+    const startVal = hasMountedRef.current ? prevValueRef.current : 0;
+    hasMountedRef.current = true;
+    const clampedDuration = Math.min(0.5, Math.max(0.15, duration));
+
     const controls = animate(startVal, safeTarget, {
-      duration,
+      duration: clampedDuration,
       ease: [0.22, 1, 0.36, 1],
       onUpdate: (latest) => {
-        setDisplayValue(latest);
+        if (spanRef.current) {
+          spanRef.current.textContent = formatCounterValue(
+            latest,
+            decimals,
+            prefix,
+            suffix
+          );
+        }
       },
       onComplete: () => {
         prevValueRef.current = safeTarget;
-        setDisplayValue(safeTarget);
+        if (spanRef.current) {
+          spanRef.current.textContent = formatCounterValue(
+            safeTarget,
+            decimals,
+            prefix,
+            suffix
+          );
+        }
       },
     });
 
     return () => controls.stop();
-  }, [safeTarget, duration, prefersReduced]);
+  }, [safeTarget, decimals, prefix, suffix, duration, prefersReduced]);
 
   return (
     <span
+      ref={spanRef}
       className={`motion-counter ${className}`.trim()}
       style={style}
       data-counter-target={safeTarget}
     >
-      {formatCounterValue(displayValue, decimals, prefix, suffix)}
+      {formatCounterValue(safeTarget, decimals, prefix, suffix)}
     </span>
   );
 }
